@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import secrets
+import subprocess
 import base64
 import urllib.error
 import urllib.request
@@ -46,6 +47,26 @@ def ensure(data_dir):
         "rpcauth": username + ":" + salt + "$" + digest,
     }
 
+
+
+def cli(data_dir, node_dir, method, timeout=4):
+    """Run bitcoin-cli using persisted credentials; send the password via stdin."""
+    credentials = ensure(data_dir)
+    return subprocess.run(
+        [
+            "bitcoin-cli",
+            f"-datadir={node_dir}",
+            f"-rpcport={INTERNAL_RPC_PORT}",
+            f"-rpcuser={credentials['username']}",
+            "-stdinrpcpass",
+            method,
+        ],
+        input=credentials["password"] + "\n",
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=True,
+    )
 
 def public_details(data_dir):
     credentials = ensure(data_dir)
