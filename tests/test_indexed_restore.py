@@ -8,6 +8,21 @@ import indexed_archive
 
 
 class RestoreTests(unittest.TestCase):
+    def test_prepare_preserves_source_and_never_overwrites(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, packed = root / 'source', root / 'packed'
+            source.write_bytes(b'block data' * 10000)
+            phases = []
+            indexed_archive.prepare(source, packed, lambda phase, *_: phases.append(phase))
+            indexed_archive.compare(source, packed)
+            self.assertEqual(set(phases), {'Compressing', 'Verifying'})
+            self.assertTrue(source.exists())
+            original = packed.read_bytes()
+            with self.assertRaises(FileExistsError):
+                indexed_archive.prepare(source, packed)
+            self.assertEqual(original, packed.read_bytes())
+
     def test_round_trip_and_no_overwrite(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
