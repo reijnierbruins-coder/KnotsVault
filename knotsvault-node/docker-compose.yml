@@ -5,7 +5,7 @@ services:
       APP_HOST: app
       APP_PORT: 3000
   app:
-    image: ghcr.io/reijnierbruins-coder/knotsvault:0.2.2
+    image: ghcr.io/reijnierbruins-coder/knotsvault:0.2.3
     user: "1000:1000"
     restart: on-failure
     stop_grace_period: 20m

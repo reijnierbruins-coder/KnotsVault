@@ -31,6 +31,24 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(result["mempool"]["size"], 20)
         self.assertEqual(result["traffic"]["totalbytesrecv"], 100)
 
+    def test_rolling_reports_node_statistics(self):
+        replies = {
+            "getblockchaininfo": {"blocks": 42, "headers": 43, "verificationprogress": 0.99,
+                                 "initialblockdownload": False},
+            "getnetworkinfo": {"connections": 4},
+            "getmempoolinfo": {"size": 2},
+            "getnettotals": {"totalbytesrecv": 100},
+        }
+        with patch.object(metrics, "rpc", side_effect=lambda node, method: replies[method]):
+            result = metrics.snapshot(Path("."), Path("node"), "rolling", True)
+        self.assertEqual(result["chain"]["blocks"], 42)
+        self.assertEqual(result["chain"]["headers"], 43)
+        self.assertEqual(result["chain"]["verificationprogress"], 0.99)
+        self.assertFalse(result["chain"]["initialblockdownload"])
+        self.assertEqual(result["peers"], 4)
+        self.assertEqual(result["mempool"]["size"], 2)
+        self.assertEqual(result["traffic"]["totalbytesrecv"], 100)
+
     def test_unavailable_rpc(self):
         with patch.object(metrics.subprocess, "run", side_effect=subprocess.TimeoutExpired("cli", 4)):
             self.assertEqual(metrics.rpc(Path("node"), "getblockchaininfo"), {})
