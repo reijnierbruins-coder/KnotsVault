@@ -67,22 +67,22 @@ def change_mode(mode):
         raise ValueError("A previously pruned node needs a fresh data directory for full archival.")
     if mode == "full" and old == "unconfigured" and NODE.exists() and any(NODE.iterdir()):
         raise ValueError("Existing unconfigured node data must be moved aside first.")
-    if mode == "compressed" and old != "full":
-        raise ValueError("Start with a full archival node before creating a compressed archive.")
-    if old == "compressed" and mode != "full":
-        raise ValueError("Restore the compressed archive to full mode first.")
+    if mode == "compressed" and old not in ("pruned", "full"):
+        raise ValueError("Start a pruned or full node before creating a compressed archive.")
+    if old == "compressed" and mode != config.get("restore_mode", "full"):
+        raise ValueError("Restore the archive to its original storage profile first.")
     stop_node()
     try:
         if mode == "compressed":
             ARCHIVES.mkdir(parents=True, exist_ok=True)
-            dest = ARCHIVES / f"full-{time.time_ns()}.tar.zst"
+            dest = ARCHIVES / f"{old}-{time.time_ns()}.tar.zst"
             archive.pack(NODE, dest)
             archive.compare(NODE, dest)
-            save({**config, "mode": "compressed", "archive": dest.name})
+            save({**config, "mode": "compressed", "archive": dest.name, "restore_mode": old})
         elif old == "compressed":
             if not NODE.exists():
                 archive.restore(ARCHIVES / config["archive"], NODE)
-            save({**config, "mode": "full"})
+            save({**config, "mode": mode})
             start_node()
         else:
             save({**config, "mode": mode, "ever_pruned": config.get("ever_pruned", False) or mode == "pruned"})
