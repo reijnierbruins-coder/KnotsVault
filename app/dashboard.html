@@ -29,6 +29,7 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 @media(max-width:640px){main{padding:22px 14px}.grid{grid-template-columns:1fr 1fr}.panel{padding:18px}.card{padding:14px}}
 @media(max-width:380px){.grid{grid-template-columns:1fr}}
 .nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 20px}.nav button,.connect{background:#203449;color:var(--text);border:1px solid var(--line);font-weight:500}.nav button[aria-current="page"]{background:var(--accent);color:#08241f}.page[hidden],dialog[hidden]{display:none!important}dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;max-width:min(90vw,480px)}dialog::backdrop{background:#0009}.statline{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted)}input{font:inherit;background:#0d1928;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px}
 </style>
 </head>
 <body><main>
@@ -57,7 +58,10 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <div class="statline"><span>Traffic received</span><strong id="rx">—</strong></div>
 <div class="statline"><span>Traffic sent</span><strong id="tx">—</strong></div>
 <div class="statline"><span>Difficulty</span><strong id="difficulty">—</strong></div>
-</section></section>
+</section>
+<section class="panel"><div class="row"><h2>Connected peers</h2><input id="peerSearch" placeholder="Filter peers" aria-label="Filter peers"></div>
+<div class="tablewrap"><table><thead><tr><th>Client</th><th>Address</th><th>Network</th><th>Direction</th><th>Ping</th><th>Blocks</th></tr></thead><tbody id="peerRows"></tbody></table></div>
+<p class="note" id="peerEmpty">Waiting for peer information.</p></section></section>
 <section class="page" id="settings" hidden>
 <section class="panel">
 <div class="row"><h2>Storage</h2><span class="badge">$mode</span></div>
@@ -100,6 +104,21 @@ function bytes(n) {
   let i=0; while(n>=1024 && i<units.length-1){n/=1024;i++;}
   return n.toFixed(i>0?1:0)+' '+units[i];
 }
+let peerData=[];
+function renderPeers(){
+  const query=el('peerSearch').value.toLowerCase(), body=el('peerRows');
+  body.replaceChildren();
+  const rows=peerData.filter(p=>[p.subver,p.addr,p.network,p.inbound?'inbound':'outbound'].join(' ').toLowerCase().includes(query));
+  for(const p of rows){
+    const tr=document.createElement('tr');
+    for(const value of [p.subver,p.addr,p.network,p.inbound?'Inbound':'Outbound',number(p.pingtime)?(p.pingtime*1000).toFixed(0)+' ms':'—',number(p.synced_blocks)?p.synced_blocks.toLocaleString():'—']){
+      const td=document.createElement('td');td.textContent=value??'—';tr.appendChild(td);
+    }
+    body.appendChild(tr);
+  }
+  put('peerEmpty',rows.length?'':query?'No matching peers.':'No peer information available.');
+}
+el('peerSearch').addEventListener('input',renderPeers);
 async function refresh(){
   try {
     const response=await fetch('/api/status',{cache:'no-store'});
@@ -119,6 +138,7 @@ async function refresh(){
     put('free',data.disk?bytes(data.disk.free):'—');
     put('capacity',data.disk?bytes(data.disk.total)+' total volume':'Data volume');
     put('chainSize',chain && number(chain.size_on_disk)?'Block and undo files: '+bytes(chain.size_on_disk):'Block and undo file size unavailable.');
+    peerData=Array.isArray(data.peer_list)?data.peer_list:[]; renderPeers();
     const val=n=>number(n)?n.toLocaleString():'—';
     put('inPeers',val(data.network?.connections_in));
     put('outPeers',val(data.network?.connections_out));
