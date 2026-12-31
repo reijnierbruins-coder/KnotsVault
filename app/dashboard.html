@@ -130,7 +130,7 @@ showPage(location.hash.slice(1));
 document.getElementById('connectOpen').addEventListener('click',()=>{document.getElementById('connectDialog').showModal();loadRpcDetails();});
 document.getElementById('rpcCopy').addEventListener('click',async()=>{
   if(!rpcDetails)return;
-  const details='RPC host: <Umbrel LAN IP>\nRPC port: '+rpcDetails.port+'\nRPC username: '+rpcDetails.username+'\nRPC password: '+rpcDetails.password;
+  const details='RPC host: <Umbrel LAN IP>\nRPC port: '+rpcDetails.port+'\nRPC username: '+rpcDetails.username+'\nRPC password: '+rpcDetails.password+'\nP2P host: <Umbrel LAN IP>\nP2P port: '+rpcDetails.p2p_port;
   try{await navigator.clipboard.writeText(details);el('rpcCopy').textContent='Copied';}
   catch(e){el('rpcCopy').textContent='Clipboard unavailable';}
 });
