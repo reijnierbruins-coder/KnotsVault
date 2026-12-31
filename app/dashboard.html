@@ -59,6 +59,7 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <div class="statline"><span>Traffic sent</span><strong id="tx">—</strong></div>
 <div class="statline"><span>Difficulty</span><strong id="difficulty">—</strong></div>
 </section>
+<section class="panel"><h2>Recent history</h2><p class="note">Up to 24 hours of one-minute samples collected locally while the node runs.</p><div id="historyCharts"></div></section>
 <section class="panel"><div class="row"><h2>Connected peers</h2><input id="peerSearch" placeholder="Filter peers" aria-label="Filter peers"></div>
 <div class="tablewrap"><table><thead><tr><th>Client</th><th>Address</th><th>Network</th><th>Direction</th><th>Ping</th><th>Blocks</th></tr></thead><tbody id="peerRows"></tbody></table></div>
 <p class="note" id="peerEmpty">Waiting for peer information.</p></section></section>
@@ -119,6 +120,27 @@ function renderPeers(){
   put('peerEmpty',rows.length?'':query?'No matching peers.':'No peer information available.');
 }
 el('peerSearch').addEventListener('input',renderPeers);
+async function renderHistory(){
+  try {
+    const response=await fetch('/api/history',{cache:'no-store'});
+    if(!response.ok) return;
+    const rows=await response.json(), root=el('historyCharts');
+    root.replaceChildren();
+    for(const [key,label] of [['blocks','Block height'],['peers','Connected peers'],['mempool','Mempool transactions']]){
+      const points=rows.filter(r=>number(r.time)&&number(r[key]));
+      const heading=document.createElement('p');heading.className='note';heading.textContent=label;root.appendChild(heading);
+      if(points.length<2){const p=document.createElement('small');p.textContent='Collecting samples…';root.appendChild(p);continue;}
+      const min=Math.min(...points.map(r=>r[key])),max=Math.max(...points.map(r=>r[key]));
+      const start=points[0].time,end=points[points.length-1].time;
+      const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+      svg.setAttribute('viewBox','0 0 600 90');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label',label+' history');
+      const line=document.createElementNS(ns,'polyline');
+      line.setAttribute('points',points.map(r=>(4+592*(r.time-start)/Math.max(1,end-start))+','+(86-82*(r[key]-min)/Math.max(1,max-min))).join(' '));
+      line.setAttribute('fill','none');line.setAttribute('stroke','#56ddc1');line.setAttribute('stroke-width','2');svg.appendChild(line);root.appendChild(svg);
+      const caption=document.createElement('small');caption.textContent=new Date(start*1000).toLocaleTimeString()+' – '+new Date(end*1000).toLocaleTimeString()+' · '+min.toLocaleString()+' – '+max.toLocaleString();root.appendChild(caption);
+    }
+  } catch(e) {}
+}
 async function refresh(){
   try {
     const response=await fetch('/api/status',{cache:'no-store'});
@@ -139,6 +161,7 @@ async function refresh(){
     put('capacity',data.disk?bytes(data.disk.total)+' total volume':'Data volume');
     put('chainSize',chain && number(chain.size_on_disk)?'Block and undo files: '+bytes(chain.size_on_disk):'Block and undo file size unavailable.');
     peerData=Array.isArray(data.peer_list)?data.peer_list:[]; renderPeers();
+    if(!el("insights").hidden) renderHistory();
     const val=n=>number(n)?n.toLocaleString():'—';
     put('inPeers',val(data.network?.connections_in));
     put('outPeers',val(data.network?.connections_out));
