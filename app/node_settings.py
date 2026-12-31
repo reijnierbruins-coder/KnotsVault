@@ -26,7 +26,7 @@ OPTIONS = {
     "bantime": {"category":"peers","label":"Peer ban duration","type":"number","default":86400,"min":1,"max":31536000,"unit":"seconds","description":"How long a misbehaving peer remains banned."},
     "maxuploadtarget": {"category":"peers","label":"Daily upload target","type":"number","default":0,"min":0,"max":100000000,"unit":"MB / 24h","description":"Set to 0 for no upload target limit."},
     "maxreceivebuffer": {"category":"peers","label":"Maximum receive buffer","type":"number","default":5000,"min":1,"max":1000000,"unit":"KiB","description":"Maximum memory buffer for incoming peer data."},
-    "maxsendbuffer": {"category":"peers","label":"Maximum send buffer","type":"number","default":1000,"min":1,"max":1000000,"unit":"KiB","description":"Maximum memory buffer for outgoing peer data."},
+    "maxsendbuffer": {"category":"peers","label":"Maximum send buffer","type":"number","default":5000,"min":1,"max":1000000,"unit":"KiB","description":"Maximum memory buffer for outgoing peer data."},
     "peertimeout": {"category":"peers","label":"Peer response timeout","type":"number","default":60,"min":1,"max":3600,"unit":"seconds","description":"Disconnect peers that do not respond within this time."},
     "timeout": {"category":"peers","label":"Connection handshake timeout","type":"number","default":5000,"min":1,"max":120000,"unit":"milliseconds","description":"Maximum time allowed for a new peer connection handshake."},
     "peerblockfilters": {"category":"peers","label":"Serve compact block filters","type":"boolean","default":False,"description":"Serve compact block filters to compatible light clients. Requires the block filter index."},
@@ -34,17 +34,23 @@ OPTIONS = {
     "peerbloomfilters": {"category":"peers","label":"Serve legacy Bloom filters","type":"boolean","default":False,"description":"Enable the legacy BIP37 Bloom filter protocol."},
     "datacarrier": {"category":"policy","label":"Allow data-carrier transactions","type":"boolean","default":True,"description":"Allow standard transactions carrying data in outputs."},
     "datacarriersize": {"category":"policy","label":"Maximum data-carrier size","type":"number","default":83,"min":0,"max":1000000,"unit":"bytes","description":"Maximum permitted data-carrier payload size."},
-    "permitbaremultisig": {"category":"policy","label":"Permit bare multisig","type":"boolean","default":True,"description":"Treat bare multisig outputs as standard."},
+    "permitbaremultisig": {"category":"policy","label":"Permit bare multisig","type":"boolean","default":False,"description":"Treat bare multisig outputs as standard."},
     "permitbarepubkey": {"category":"policy","label":"Permit bare public-key outputs","type":"boolean","default":False,"description":"Treat bare public-key outputs as standard."},
     "rejecttokens": {"category":"policy","label":"Reject token transactions","type":"boolean","default":True,"description":"Enable the BLAKE2b Knots token-rejection policy."},
-    "rejectparasites": {"category":"policy","label":"Reject parasite transactions","type":"boolean","default":False,"description":"Enable the Knots parasite-transaction rejection policy."},
+    "rejectparasites": {"category":"policy","label":"Reject parasite transactions","type":"boolean","default":True,"description":"Enable the Knots parasite-transaction rejection policy."},
     "acceptnonstddatacarrier": {"category":"policy","label":"Accept non-standard data carriers","type":"boolean","default":False,"description":"Allow non-standard data-carrier transactions into the mempool."},
+    "permitbaredatacarrier": {"category":"policy","label":"Permit bare data-carrier transactions","type":"boolean","default":False,"description":"Relay transactions that only contain data-carrier outputs."},
+    "maxscriptsize": {"category":"policy","label":"Maximum script size","type":"number","default":1650,"min":1,"max":1000000,"unit":"bytes","description":"Maximum size of scripts, including witness data, relayed and mined by the node."},
+    "blockmaxsize": {"category":"policy","label":"Maximum block size","type":"number","default":3985000,"min":1000,"max":4000000,"unit":"bytes","description":"Maximum block size used when constructing block templates."},
+    "blockmaxweight": {"category":"policy","label":"Maximum block weight","type":"number","default":3985000,"min":4000,"max":4000000,"unit":"weight units","description":"Maximum BIP141 block weight used when constructing block templates."},
     "dbcache": {"category":"optimization","label":"Database cache","type":"number","default":450,"min":4,"max":16384,"unit":"MiB","description":"Memory allocated to the chain database cache. Higher values can speed initial synchronization but use more RAM."},
     "maxmempool": {"category":"optimization","label":"Maximum mempool size","type":"number","default":300,"min":5,"max":100000,"unit":"MiB","description":"Maximum memory used by the transaction mempool."},
     "mempoolexpiry": {"category":"optimization","label":"Mempool expiry","type":"number","default":336,"min":1,"max":65535,"unit":"hours","description":"Time after which transactions are expired from the mempool."},
     "persistmempool": {"category":"optimization","label":"Persist mempool","type":"boolean","default":True,"description":"Save and reload the mempool across node restarts."},
     "maxorphantx": {"category":"optimization","label":"Maximum orphan transactions","type":"number","default":100,"min":0,"max":100000,"unit":"transactions","description":"Maximum number of orphan transactions retained."},
-    "blockreconstructionextratxn": {"category":"optimization","label":"Extra block reconstruction transactions","type":"number","default":100,"min":0,"max":100000,"unit":"transactions","description":"Additional transactions kept to improve compact block reconstruction."},
+    "blockreconstructionextratxn": {"category":"optimization","label":"Extra block reconstruction transactions","type":"number","default":32768,"min":0,"max":100000,"unit":"transactions","description":"Additional transactions kept to improve compact block reconstruction."},
+    "blockreconstructionextratxnsize": {"category":"optimization","label":"Block reconstruction memory limit","type":"number","default":10,"min":0,"max":100000,"unit":"MiB","description":"Memory limit for extra transactions retained for compact block reconstruction."},
+    "coinstatsindex": {"category":"optimization","label":"Coin statistics index","type":"boolean","default":False,"description":"Build an additional index to speed up gettxoutsetinfo. Uses extra disk space and is restricted to full archival mode."},
     "rest": {"category":"rpc","label":"Enable REST interface","type":"boolean","default":False,"description":"Expose the Bitcoin REST API on the node's RPC listener."},
     "rpcworkqueue": {"category":"rpc","label":"RPC work queue","type":"number","default":128,"min":1,"max":10000,"unit":"requests","description":"Maximum queued RPC work items."},
     "listen": {"category":"network","label":"Accept incoming P2P connections","type":"boolean","default":True,"description":"Allow other Bitcoin nodes to connect to this node on the published P2P port."},
@@ -88,6 +94,8 @@ def validate(candidate, mode, apply_defaults=False):
         values[key] = value
     if values["peerblockfilters"] and not values["blockfilterindex"]:
         raise ValueError("Serving compact block filters requires the block filter index.")
+    if mode in ("pruned", "rolling") and values["coinstatsindex"]:
+        raise ValueError("The coin statistics index requires full archival mode in this KnotsVault release.")
     if mode in ("pruned", "rolling") and values["blockfilterindex"]:
         raise ValueError("Block filter indexing is disabled for pruned and online-compressed profiles in this release.")
     return values
