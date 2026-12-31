@@ -133,15 +133,70 @@ class Reader:
         return b"".join(parts)
 
 
-def compare(source, packed):
+def compare(source, packed, progress=None):
+    """Compare every logical byte, optionally reporting verification progress."""
     with Path(source).open("rb") as src, Reader(packed) as reader:
         if os.fstat(src.fileno()).st_size != reader.size:
             raise ValueError("size mismatch")
         offset = 0
+        if progress:
+            progress("Verifying", 0, reader.size)
         while data := src.read(reader.chunk_size):
             if data != reader.read_at(offset, len(data)):
                 raise ValueError("content mismatch")
             offset += len(data)
+            if progress:
+                progress("Verifying", offset, reader.size)
+
+
+def _sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def prepare(source, destination, progress=None):
+    """Build and verify a new archive before publishing it without overwriting."""
+    source, destination = Path(source), Path(destination)
+    if destination.exists():
+        raise FileExistsError(destination)
+    # A private temporary directory on the same filesystem permits atomic publication.
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix=".kv-", dir=destination.parent) as tmp:
+        staged = Path(tmp) / "archive"
+        if progress:
+            progress("Compressing", 0, source.stat().st_size)
+        pack(source, staged)
+        if progress:
+            progress("Compressing", source.stat().st_size, source.stat().st_size)
+        compare(source, staged, progress)
+        os.link(staged, destination)
+        _sync_directory(destination.parent)
+
+
+def restore(packed, destination, progress=None):
+    """Restore to a new file, publishing only after all chunks verify."""
+    packed, destination = Path(packed), Path(destination)
+    if destination.exists():
+        raise FileExistsError(destination)
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix=".kv-", dir=destination.parent) as tmp:
+        staged = Path(tmp) / "restored"
+        with Reader(packed) as reader, staged.open("xb") as out:
+            offset = 0
+            while offset < reader.size:
+                size = min(reader.chunk_size, reader.size - offset)
+                out.write(reader.read_at(offset, size))
+                offset += size
+                if progress:
+                    progress("Restoring", offset, reader.size)
+            out.flush()
+            os.fsync(out.fileno())
+        compare(staged, packed)
+        os.link(staged, destination)
+        _sync_directory(destination.parent)
 
 
 if __name__ == "__main__":
