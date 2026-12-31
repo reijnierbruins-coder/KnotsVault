@@ -13,6 +13,7 @@ from urllib.parse import parse_qs
 
 import archive
 import metrics
+import history
 import rolling
 
 DATA = Path("/data")
@@ -151,6 +152,9 @@ def schedule(action):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/api/history":
+            self.respond(json.dumps(history.read()).encode(), "application/json")
+            return
         if self.path == "/api/status":
             with LOCK:
                 mode = settings()["mode"]
@@ -225,9 +229,21 @@ def shutdown(*_):
     threading.Thread(target=server.shutdown, daemon=True).start()
 
 
+def sample_history():
+    while True:
+        try:
+            if child is not None and child.poll() is None and not busy:
+                history.record(metrics.snapshot(DATA, NODE, settings()["mode"], True))
+        except Exception:
+            pass
+        time.sleep(60)
+
+
 if __name__ == "__main__":
     DATA.mkdir(parents=True, exist_ok=True)
+    history.load()
     start_node()
+    threading.Thread(target=sample_history, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", 3000), Handler)
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)
