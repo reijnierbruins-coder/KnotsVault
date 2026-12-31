@@ -12,6 +12,7 @@ RUN --network=none echo '1aa37d87d35657c88d96e2bf9c0a2e5adceb512e9d7938fa7db2a85
 FROM ${TOOLCHAIN}
 COPY --from=build /build/bin/bitcoind /build/bin/bitcoin-cli /usr/local/bin/
 COPY app/ /opt/knotsvault/
+COPY experimental/indexed-archive/app/indexed_archive.py /opt/knotsvault/indexed_archive.py
 ENV PYTHONUNBUFFERED=1
 WORKDIR /opt/knotsvault
 USER 1000:1000
