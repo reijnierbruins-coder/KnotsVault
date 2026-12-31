@@ -4,9 +4,14 @@ import hmac
 import json
 import os
 import secrets
+import base64
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 RPC_PORT = 18444
+P2P_PORT = 18445
+INTERNAL_RPC_PORT = 18443
 
 
 def ensure(data_dir):
@@ -47,8 +52,47 @@ def public_details(data_dir):
     return {
         "host_hint": "<Umbrel LAN IP>",
         "port": RPC_PORT,
+        "p2p_port": P2P_PORT,
         "username": credentials["username"],
         "password": credentials["password"],
         "transport": "HTTP JSON-RPC",
         "scope": "Private IPv4 networks only",
     }
+
+def test_local_rpc(data_dir):
+    """Authenticate to the node's loopback RPC endpoint and return a small status."""
+    credentials = ensure(data_dir)
+    token = base64.b64encode(
+        (credentials["username"] + ":" + credentials["password"]).encode()
+    ).decode()
+    payload = json.dumps({
+        "jsonrpc": "1.0",
+        "id": "knotsvault-connect-test",
+        "method": "getblockchaininfo",
+        "params": [],
+    }).encode()
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{INTERNAL_RPC_PORT}/",
+        data=payload,
+        headers={
+            "Authorization": "Basic " + token,
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            result = json.loads(response.read().decode())
+        if result.get("error"):
+            return {"ok": False, "message": str(result["error"].get("message", "RPC error"))}
+        chain = result.get("result") or {}
+        return {
+            "ok": True,
+            "message": "Authenticated RPC connection succeeded.",
+            "chain": chain.get("chain"),
+            "blocks": chain.get("blocks"),
+        }
+    except urllib.error.HTTPError as exc:
+        return {"ok": False, "message": "RPC authentication or request failed (HTTP %s)." % exc.code}
+    except (OSError, ValueError, urllib.error.URLError):
+        return {"ok": False, "message": "Node RPC is not responding. Check that the node is running."}
