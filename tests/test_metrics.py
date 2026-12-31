@@ -41,7 +41,7 @@ class MetricsTests(unittest.TestCase):
             "getpeerinfo": [],
             "getnettotals": {"totalbytesrecv": 100},
         }
-        with patch.object(metrics, "rpc", side_effect=lambda node, method: replies[method]):
+        with patch.object(metrics, "rpc", side_effect=lambda data, node, method: replies[method]):
             result = metrics.snapshot(Path("."), Path("node"), "rolling", True)
         self.assertEqual(result["chain"]["blocks"], 42)
         self.assertEqual(result["chain"]["headers"], 43)
