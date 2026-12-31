@@ -209,7 +209,7 @@ async function loadSettingsEditor(){
         }else{
           input=document.createElement('input');input.dataset.key=field.key;
           if(field.type==='boolean'){input.type='checkbox';input.checked=Boolean(field.value);}
-          else{input.type='number';input.step='1';input.value=String(field.value);if(field.min!==undefined)input.min=String(field.min);if(field.max!==undefined)input.max=String(field.max);}
+          else{input.type='number';input.step=String(field.step??1);input.value=String(field.value);if(field.min!==undefined)input.min=String(field.min);if(field.max!==undefined)input.max=String(field.max);}
           label.htmlFor='setting-'+field.key;input.id='setting-'+field.key;
           row.append(label,input);
         }
