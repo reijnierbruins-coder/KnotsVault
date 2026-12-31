@@ -21,6 +21,7 @@ class MetricsTests(unittest.TestCase):
             "getblockchaininfo": {"blocks": 42, "headers": 50, "private": "ignored"},
             "getnetworkinfo": {"connections": 8, "connections_in": 3, "connections_out": 5},
             "getmempoolinfo": {"size": 20, "bytes": 2000},
+            "getpeerinfo": [],
             "getnettotals": {"totalbytesrecv": 100, "totalbytessent": 50},
         }
         with patch.object(metrics, "rpc", side_effect=lambda node, method: replies[method]):
@@ -37,6 +38,7 @@ class MetricsTests(unittest.TestCase):
                                  "initialblockdownload": False},
             "getnetworkinfo": {"connections": 4},
             "getmempoolinfo": {"size": 2},
+            "getpeerinfo": [],
             "getnettotals": {"totalbytesrecv": 100},
         }
         with patch.object(metrics, "rpc", side_effect=lambda node, method: replies[method]):
