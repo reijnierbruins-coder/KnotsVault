@@ -13,6 +13,7 @@ from urllib.parse import parse_qs
 
 import archive
 import metrics
+import rolling
 
 DATA = Path("/data")
 SETTINGS = DATA / "storage.json"
@@ -20,29 +21,10 @@ NODE = DATA / "node"
 ARCHIVES = DATA / "archives"
 LOCK = threading.Lock()
 child = None
+rolling_worker = None
 worker = None
 busy = False
 message = ""
-operation_progress = None
-progress_started = 0.0
-progress_updated = 0.0
-
-
-def report_progress(phase, done, total):
-    """Publish throttled progress for the active storage operation."""
-    global operation_progress, progress_started, progress_updated
-    now = time.monotonic()
-    with LOCK:
-        changed = not operation_progress or operation_progress["phase"] != phase
-        if changed:
-            progress_started = now
-        if not changed and now - progress_updated < 0.5 and (not total or done < total):
-            return
-        elapsed = now - progress_started
-        remaining = max(0, total - done) * elapsed / done if total and done and elapsed >= 2 else None
-        operation_progress = {"phase": phase, "done": done, "total": total,
-                              "eta_seconds": round(remaining) if remaining is not None else None}
-        progress_updated = now
 
 
 def settings():
@@ -59,19 +41,34 @@ def save(config):
 
 
 def start_node():
-    global child
-    mode = settings()["mode"]
-    if mode not in ("pruned", "full"):
+    global child, rolling_worker
+    config = settings()
+    mode = config["mode"]
+    if mode not in ("pruned", "full", "rolling"):
         return
     NODE.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env.pop("KNOTSVAULT_ROLLING", None)
+    if mode == "rolling":
+        env["KNOTSVAULT_ROLLING"] = "1"
+    prune = mode == "pruned" or (mode == "rolling" and config.get("ever_pruned"))
     child = subprocess.Popen([
         "bitcoind", f"-datadir={NODE}",
-        "-prune=5500" if mode == "pruned" else "-prune=0",
-    ])
+        "-prune=5500" if prune else "-prune=0",
+    ], env=env)
+    if mode == "rolling":
+        def tip():
+            return int(subprocess.check_output(["bitcoin-cli", f"-datadir={NODE}", "getblockcount"],
+                text=True, timeout=15, stderr=subprocess.DEVNULL).strip())
+        rolling_worker = rolling.Worker(NODE / "blocks", tip)
+        rolling_worker.start()
 
 
 def stop_node():
-    global child
+    global child, rolling_worker
+    if rolling_worker is not None:
+        rolling_worker.stop()
+        rolling_worker = None
     if child is not None and child.poll() is None:
         child.terminate()
         child.wait()
@@ -91,26 +88,30 @@ def change_mode(mode):
         raise ValueError("Start a pruned or full node before creating a compressed archive.")
     if old == "compressed" and mode != config.get("restore_mode", "full"):
         raise ValueError("Restore the archive to its original storage profile first.")
+    if mode == "rolling" and old not in ("pruned", "full"):
+        raise ValueError("Start a pruned or full node before enabling online compression.")
     stop_node()
     try:
-        if mode == "compressed":
+        if old == "rolling":
+            rolling.restore_all(NODE / "blocks")
+            save({**config, "mode": mode, "ever_pruned": config.get("ever_pruned", False) or mode == "pruned"})
+            start_node()
+        elif mode == "compressed":
             ARCHIVES.mkdir(parents=True, exist_ok=True)
             dest = ARCHIVES / f"{old}-{time.time_ns()}.tar.zst"
-            total = archive.pack(NODE, dest, progress=report_progress)
-            archive.compare(NODE, dest, progress=report_progress)
-            save({**config, "mode": "compressed", "archive": dest.name,
-                  "restore_mode": old, "archive_bytes": total})
+            archive.pack(NODE, dest)
+            archive.compare(NODE, dest)
+            save({**config, "mode": "compressed", "archive": dest.name, "restore_mode": old})
         elif old == "compressed":
             if not NODE.exists():
-                archive.restore(ARCHIVES / config["archive"], NODE, progress=report_progress,
-                                total=config.get("archive_bytes"))
+                archive.restore(ARCHIVES / config["archive"], NODE)
             save({**config, "mode": mode})
             start_node()
         else:
             save({**config, "mode": mode, "ever_pruned": config.get("ever_pruned", False) or mode == "pruned"})
             start_node()
     except Exception:
-        if settings()["mode"] in ("pruned", "full"):
+        if settings()["mode"] in ("pruned", "full", "rolling"):
             start_node()
         raise
 
@@ -120,12 +121,12 @@ def remove_uncompressed():
     if config["mode"] != "compressed" or not NODE.exists():
         raise ValueError("No uncompressed copy is available.")
     stop_node()
-    archive.compare(NODE, ARCHIVES / config["archive"], progress=report_progress)
+    archive.compare(NODE, ARCHIVES / config["archive"])
     shutil.rmtree(NODE)
 
 
 def run_task(action):
-    global busy, message, operation_progress
+    global busy, message
     try:
         action()
         result = "Operation completed."
@@ -134,16 +135,14 @@ def run_task(action):
     with LOCK:
         message = result
         busy = False
-        operation_progress = None
 
 
 def schedule(action):
-    global busy, worker, message, operation_progress
+    global busy, worker, message
     with LOCK:
         if busy:
             return False
         busy = True
-        operation_progress = {"phase": "Starting", "done": 0, "total": None, "eta_seconds": None}
         message = "Operation in progress. This may take a long time."
         worker = threading.Thread(target=run_task, args=(action,))
         worker.start()
@@ -157,9 +156,9 @@ class Handler(BaseHTTPRequestHandler):
                 mode = settings()["mode"]
                 running = child is not None and child.poll() is None
                 working = busy
-                progress = operation_progress
             payload = metrics.snapshot(DATA, NODE, mode, running and not working)
-            payload.update(mode=mode, running=running, busy=working, operation_progress=progress)
+            payload.update(mode=mode, running=running, busy=working,
+                rolling=rolling_worker.snapshot() if rolling_worker else None)
             self.respond(json.dumps(payload).encode(), "application/json")
             return
         if self.path != "/":
@@ -171,8 +170,8 @@ class Handler(BaseHTTPRequestHandler):
             notice = html.escape(message)
             status = "Running" if child is not None and child.poll() is None else "Stopped"
         options = "".join(
-            f'<option value="{v}"{" selected" if v == mode else ""}>{v.title()}</option>'
-            for v in ("pruned", "full", "compressed")
+            f'<option value="{v}"{" selected" if v == mode else ""}>{"Compressed (online)" if v == "rolling" else v.title()}</option>'
+            for v in (("pruned", "full", "compressed") if mode == "compressed" else ("pruned", "full", "rolling"))
         )
         removal = ""
         if mode == "compressed" and NODE.exists() and not working:
@@ -205,7 +204,7 @@ I understand the uncompressed copy will be removed after comparison with the arc
             return
         if self.path == "/storage":
             mode = form.get("mode", [""])[0]
-            if mode not in ("pruned", "full", "compressed"):
+            if mode not in ("pruned", "full", "compressed", "rolling"):
                 self.send_error(400)
                 return
             action = lambda: change_mode(mode)
@@ -239,3 +238,4 @@ if __name__ == "__main__":
             worker.join()
         stop_node()
         server.server_close()
+
