@@ -241,6 +241,11 @@ I understand the uncompressed copy will be removed after comparison with the arc
             self.send_error(400)
             return
         if self.path == "/api/settings" and isinstance(payload, dict):
+            try:
+                node_config.validate(payload, settings()["mode"])
+            except ValueError as exc:
+                self.send_error(400, str(exc))
+                return
             action = lambda: (stop_node(), node_config.save(payload, settings()["mode"]), start_node())
         elif self.path == "/api/settings/defaults":
             action = lambda: (stop_node(), node_config.restore_defaults(settings()["mode"]), start_node())
