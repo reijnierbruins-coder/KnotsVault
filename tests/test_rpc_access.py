@@ -24,7 +24,7 @@ class RpcAccessTests(unittest.TestCase):
     def test_public_details_only_returns_connection_fields(self):
         with tempfile.TemporaryDirectory() as temp:
             details = rpc_access.public_details(temp)
-            self.assertEqual(details["port"], 18443)
+            self.assertEqual(details["port"], 18444)
             self.assertEqual(details["username"], "knotsvault")
             self.assertTrue(details["password"])
             self.assertEqual(details["scope"], "Private IPv4 networks only")
