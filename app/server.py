@@ -16,6 +16,7 @@ import archive
 import metrics
 import history
 import rolling
+import node_settings as node_config
 
 DATA = Path("/data")
 SETTINGS = DATA / "storage.json"
@@ -43,24 +44,6 @@ def save(config):
     os.replace(tmp, SETTINGS)
 
 
-def node_settings():
-    defaults = {"blockfilterindex": False, "peerblockfilters": False, "rejecttokens": True}
-    try:
-        stored = json.loads(NODE_SETTINGS.read_text())
-        if isinstance(stored, dict):
-            defaults.update({k: stored[k] for k in defaults if isinstance(stored.get(k), bool)})
-    except (OSError, ValueError):
-        pass
-    return defaults
-
-
-def save_node_settings(config):
-    DATA.mkdir(parents=True, exist_ok=True)
-    tmp = NODE_SETTINGS.with_suffix(".tmp")
-    tmp.write_text(json.dumps(config, indent=2) + "\n")
-    os.replace(tmp, NODE_SETTINGS)
-
-
 def start_node():
     global child, rolling_worker
     config = settings()
@@ -74,7 +57,7 @@ def start_node():
         env["KNOTSVAULT_ROLLING"] = "1"
     prune = mode == "pruned" or (mode == "rolling" and config.get("ever_pruned"))
     rpc = rpc_access.ensure(DATA)
-    node_opts = node_settings()
+    node_opts = node_config.load()
     child = subprocess.Popen([
         "bitcoind", f"-datadir={NODE}",
         "-prune=5500" if prune else "-prune=0",
@@ -82,9 +65,7 @@ def start_node():
         "-rpcallowip=10.0.0.0/8", "-rpcallowip=172.16.0.0/12",
         "-rpcallowip=192.168.0.0/16", "-rpcallowip=127.0.0.1",
         f"-rpcauth={rpc['rpcauth']}",
-        f"-blockfilterindex={int(node_opts['blockfilterindex'])}",
-        f"-peerblockfilters={int(node_opts['peerblockfilters'])}",
-        f"-rejecttokens={int(node_opts['rejecttokens'])}",
+        *node_config.arguments(node_opts),
     ], env=env)
     if mode == "rolling":
         def tip():
@@ -181,6 +162,9 @@ def schedule(action):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/api/settings":
+            self.respond(json.dumps(node_config.catalog(settings()["mode"])).encode(), "application/json")
+            return
         if self.path == "/api/connect":
             self.respond(json.dumps(rpc_access.public_details(DATA)).encode(), "application/json")
             return
@@ -218,7 +202,7 @@ class Handler(BaseHTTPRequestHandler):
 I understand the uncompressed copy will be removed after comparison with the archive.</label>
 <button>Remove uncompressed copy</button></form>"""
         template = Template((Path(__file__).parent / "dashboard.html").read_text())
-        node_opts = node_settings()
+        node_opts = node_config.load()
         body = template.substitute(status=status, mode=mode.title(), notice=notice,
             options=options, disabled="disabled" if working else "", removal=removal,
             storageProfile=html.escape(storage_profile),
@@ -239,13 +223,23 @@ I understand the uncompressed copy will be removed after comparison with the arc
     def do_POST(self):
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 100:
+            if not 0 < size <= 65536:
                 raise ValueError()
-            form = parse_qs(self.rfile.read(size).decode())
+            raw_body = self.rfile.read(size).decode()
+            if "application/json" in self.headers.get("Content-Type", ""):
+                payload = json.loads(raw_body)
+                form = {}
+            else:
+                payload = None
+                form = parse_qs(raw_body)
         except (ValueError, UnicodeError):
             self.send_error(400)
             return
-        if self.path == "/storage":
+        if self.path == "/api/settings" and isinstance(payload, dict):
+            action = lambda: (stop_node(), node_config.save(payload, settings()["mode"]), start_node())
+        elif self.path == "/api/settings/defaults":
+            action = lambda: (stop_node(), node_config.restore_defaults(settings()["mode"]), start_node())
+        elif self.path == "/storage":
             mode = form.get("mode", [""])[0]
             if mode not in ("pruned", "full", "compressed", "rolling"):
                 self.send_error(400)
@@ -254,19 +248,18 @@ I understand the uncompressed copy will be removed after comparison with the arc
         elif self.path == "/remove" and form.get("confirm") == ["yes"]:
             action = remove_uncompressed
         elif self.path == "/node-settings":
-            config = {
+            config = node_config.load()
+            config.update({
                 "blockfilterindex": form.get("blockfilterindex") == ["on"],
                 "peerblockfilters": form.get("peerblockfilters") == ["on"],
                 "rejecttokens": form.get("rejecttokens") == ["on"],
-            }
-            if (config["blockfilterindex"] or config["peerblockfilters"]) and settings()["mode"] in ("pruned", "rolling"):
-                self.send_error(400, "Block filter indexing requires full archival mode")
+            })
+            try:
+                node_config.validate(config, settings()["mode"])
+            except ValueError as exc:
+                self.send_error(400, str(exc))
                 return
-            if config["peerblockfilters"] and not config["blockfilterindex"]:
-                self.send_error(400, "Serving compact block filters requires the block filter index")
-                return
-            save_node_settings(config)
-            action = lambda: (stop_node(), start_node())
+            action = lambda: (stop_node(), node_config.save(config, settings()["mode"]), start_node())
         else:
             self.send_error(400)
             return
