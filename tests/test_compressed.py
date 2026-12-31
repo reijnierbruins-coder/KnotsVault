@@ -26,9 +26,9 @@ class CompressedProfileTests(unittest.TestCase):
         server.save({"mode": "pruned", "ever_pruned": True})
         server.NODE.mkdir()
         (server.NODE / "example").write_text("chain data")
-        def pack(source, dest):
+        def pack(source, dest, **kwargs):
             dest.write_text((source / "example").read_text())
-        def restore(source, dest):
+        def restore(source, dest, **kwargs):
             dest.mkdir()
             (dest / "example").write_text(source.read_text())
         with patch.object(server, "start_node") as start, patch.object(server, "stop_node"), \

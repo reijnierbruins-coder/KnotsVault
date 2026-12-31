@@ -1,7 +1,10 @@
 """Read-only node and volume statistics for the dashboard."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import shutil
 import subprocess
+
+POOL = ThreadPoolExecutor(max_workers=4)
 
 
 def rpc(node, method):
@@ -17,7 +20,8 @@ def rpc(node, method):
 
 
 def snapshot(data, node, mode, running):
-    result = {"chain": None, "peers": None, "disk": None}
+    result = {"chain": None, "peers": None, "disk": None,
+              "network": None, "mempool": None, "traffic": None}
     try:
         usage = shutil.disk_usage(data)
         result["disk"] = {"total": usage.total, "used": usage.used, "free": usage.free}
@@ -25,11 +29,21 @@ def snapshot(data, node, mode, running):
         pass
     if not running or mode not in ("pruned", "full"):
         return result
-    chain = rpc(node, "getblockchaininfo")
-    network = rpc(node, "getnetworkinfo")
+    methods = ("getblockchaininfo", "getnetworkinfo", "getmempoolinfo", "getnettotals")
+    futures = [POOL.submit(rpc, node, method) for method in methods]
+    chain, network, mempool, traffic = [future.result() for future in futures]
     if chain:
         result["chain"] = {key: chain.get(key) for key in (
             "chain", "blocks", "headers", "verificationprogress",
-            "initialblockdownload", "size_on_disk", "pruned")}
+            "initialblockdownload", "size_on_disk", "pruned", "difficulty", "mediantime")}
     result["peers"] = network.get("connections")
+    if network:
+        result["network"] = {key: network.get(key) for key in (
+            "connections_in", "connections_out", "subversion")}
+    if mempool:
+        result["mempool"] = {key: mempool.get(key) for key in (
+            "size", "bytes", "usage", "maxmempool")}
+    if traffic:
+        result["traffic"] = {key: traffic.get(key) for key in (
+            "totalbytesrecv", "totalbytessent")}
     return result

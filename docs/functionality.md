@@ -1,0 +1,33 @@
+# Node functionality and dashboard coverage
+
+KnotsVault runs the vendored Bitcoin Knots daemon. The dashboard exposes a
+subset of its capabilities. The daemon remains responsible for chain
+validation and transaction processing.
+
+## Available in the dashboard
+
+* Chain height, headers, estimated verification progress and network name.
+* Connected peer count and inbound/outbound totals.
+* Node version, difficulty, mempool transaction count and virtual size.
+* Cumulative bytes received and sent since the node started.
+* Block-file size, volume free space, and storage profiles.
+* Compression, archive comparison and restoration progress. Time estimates
+  depend on recent throughput and are unavailable during preparation and
+  compressed-stream checks.
+
+## Not yet exposed in the dashboard
+
+The daemon has additional RPC categories, including block and transaction
+inspection, fee estimation, wallet operations, mining information, and
+node administration. These require separate interface design and testing.
+Wallet balances and transaction actions are not displayed or enabled by
+this dashboard. Some historical queries require data unavailable on a pruned
+node. Knots-specific methods vary by version.
+
+## References
+
+* https://github.com/bitcoinknots/bitcoin
+* https://bitcoincore.org/en/doc/29.0.0/
+* https://bitcoincore.org/en/doc/29.0.0/rpc/blockchain/getmempoolinfo/
+* https://bitcoincore.org/en/doc/29.0.0/rpc/network/getnettotals/
+* https://bitcoincore.org/en/doc/29.0.0/rpc/network/getnetworkinfo/
