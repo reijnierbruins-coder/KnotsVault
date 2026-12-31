@@ -1,13 +1,16 @@
 """Disposable regtest integration check. Never uses the host node data directory."""
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
-sys.path.insert(0, '/prototype')
+sys.path.insert(0, '/opt/knotsvault')
 import indexed_archive
+import rolling
 
 
 def main():
@@ -21,7 +24,9 @@ def main():
 
         def start():
             nonlocal process
-            process = subprocess.Popen(['bitcoind', *args, '-fastprune', '-printtoconsole=0'])
+            env = os.environ.copy()
+            env['KNOTSVAULT_ROLLING'] = '1'
+            process = subprocess.Popen(['bitcoind', *args, '-fastprune', '-printtoconsole=0'], env=env)
             for _ in range(120):
                 if process.poll() is not None:
                     raise RuntimeError(f'node exited with {process.returncode}')
@@ -46,20 +51,27 @@ def main():
             cli('generatetoaddress', '1000', address)
             block_hash = cli('getblockhash', '1')
             original = cli('getblock', block_hash, '0')
-            stop()
             blocks = root / 'regtest' / 'blocks'
             raw = blocks / 'blk00000.dat'
             if not (blocks / 'blk00001.dat').exists():
                 raise RuntimeError('test did not create a sealed block file')
             compressed = blocks / 'blk00000.dat.kvz'
-            indexed_archive.prepare(raw, compressed)
+            marker = blocks / 'blk00000.dat.kvsealed'
+            if not marker.exists():
+                raise RuntimeError('node did not seal the old file')
             backup = root / 'original-block-file'
-            os.rename(raw, backup)
-            start()
+            shutil.copyfile(raw, backup)
+            result = rolling.convert(marker, 1000, threading.Event(), lambda *_: None)
+            if result != 'complete' or raw.exists() or not compressed.exists():
+                raise RuntimeError(f'conversion failed: {result}')
             if cli('getblock', block_hash, '0') != original:
                 raise RuntimeError('compressed block differs from original')
             stop()
-            indexed_archive.restore(compressed, raw)
+            start()
+            if cli('getblock', block_hash, '0') != original:
+                raise RuntimeError('compressed block differs after restart')
+            stop()
+            rolling.restore_all(blocks)
             if raw.read_bytes() != backup.read_bytes():
                 raise RuntimeError('restored block file differs from original')
             print('Regtest compressed read and restoration passed')
