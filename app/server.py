@@ -57,7 +57,7 @@ def start_node():
         env["KNOTSVAULT_ROLLING"] = "1"
     prune = mode == "pruned" or (mode == "rolling" and config.get("ever_pruned"))
     rpc = rpc_access.ensure(DATA)
-    node_opts = node_config.load()
+    node_opts = node_config.for_mode(mode)
     child = subprocess.Popen([
         "bitcoind", f"-datadir={NODE}",
         "-prune=5500" if prune else "-prune=0",
