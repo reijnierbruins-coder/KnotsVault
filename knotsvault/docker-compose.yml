@@ -1,0 +1,14 @@
+version: "3.7"
+services:
+  app_proxy:
+    environment:
+      APP_HOST: knotsvault_app
+      APP_PORT: 3000
+  app:
+    image: ghcr.io/reijnierbruins-coder/knotsvault:0.1.0
+    container_name: knotsvault_app
+    user: "1000:1000"
+    restart: on-failure
+    stop_grace_period: 20m
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
