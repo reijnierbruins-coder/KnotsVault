@@ -15,6 +15,7 @@ h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-1.3px;line-height:1.15}h2{fon
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .badge{border:1px solid #365367;border-radius:30px;padding:5px 12px;color:var(--muted);font-size:13px;display:inline-flex;align-items:center;gap:8px}
 .dot{width:8px;height:8px;border-radius:50%;background:#8798aa}.badge.live .dot{background:var(--accent);box-shadow:0 0 12px #56ddc166}
+.profile-badge{border-color:#805b2b;color:#ffd18a;background:#342817}.profile-badge .dot{background:#ffad42;box-shadow:0 0 10px #ffad4266}
 .progress{height:10px;border-radius:8px;background:#26384d;overflow:hidden;margin:16px 0 8px}
 #bar{height:100%;width:0;background:linear-gradient(90deg,#2c9caa,var(--accent));border-radius:8px;transition:width .4s}
 #percent{font-size:32px;font-weight:700;letter-spacing:-1.5px;margin-top:12px}
@@ -38,7 +39,7 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <nav class="nav" aria-label="Node navigation"><button data-page="home" aria-current="page">Home</button><button data-page="insights">Insights</button><button data-page="settings">Settings</button></nav>
 <section class="page" id="home">
 <section class="panel">
-<div class="row"><div class="eyebrow">Chain synchronization</div><span class="badge" id="badge"><span class="dot"></span><span id="state">$status</span></span></div>
+<div class="row"><div class="eyebrow">Chain synchronization</div><div class="row" style="justify-content:flex-end"><span class="badge profile-badge" title="Active storage profile"><span class="dot"></span><span id="storageProfile">$storageProfile</span></span><span class="badge" id="badge"><span class="dot"></span><span id="state">$status</span></span></div></div>
 <div id="percent">—</div>
 <div class="progress" role="progressbar" aria-label="Estimated verification progress" aria-valuemin="0" aria-valuemax="100" id="progress"><div id="bar"></div></div>
 <div class="row muted"><span id="progressLabel">Waiting for node statistics</span><span id="network">—</span></div>
@@ -146,6 +147,8 @@ async function refresh(){
     const response=await fetch('/api/status',{cache:'no-store'});
     if(!response.ok) throw new Error('Unavailable');
     const data=await response.json(), chain=data.chain;
+    const profileLabels={pruned:'Pruned',full:'Full archival',compressed:'Compressed archive',rolling:'Compressed (online)'};
+    put('storageProfile',profileLabels[data.mode]||'Not configured');
     put('state',data.busy?'Working':!data.running?(data.mode==='compressed'?'Cold archive':'Stopped'):!chain?'Starting':chain.initialblockdownload?'Syncing':'Running');
     el('badge').classList.toggle('live',Boolean(data.running && chain));
     const pct=chain && number(chain.verificationprogress)?Math.min(100,Math.max(0,chain.verificationprogress*100)):null;
