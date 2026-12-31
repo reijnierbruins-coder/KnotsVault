@@ -28,11 +28,14 @@ label{display:inline-block} .note{margin-top:14px;font-size:13px;color:var(--mut
 footer{color:var(--muted);font-size:12px;margin-top:20px}
 @media(max-width:640px){main{padding:22px 14px}.grid{grid-template-columns:1fr 1fr}.panel{padding:18px}.card{padding:14px}}
 @media(max-width:380px){.grid{grid-template-columns:1fr}}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 20px}.nav button,.connect{background:#203449;color:var(--text);border:1px solid var(--line);font-weight:500}.nav button[aria-current="page"]{background:var(--accent);color:#08241f}.page[hidden],dialog[hidden]{display:none!important}dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;max-width:min(90vw,480px)}dialog::backdrop{background:#0009}.statline{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
 </style>
 </head>
 <body><main>
 <header><div class="logo"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M16 3 27 9v14l-11 6-11-6V9z"/><path d="m5 9 11 7 11-7M16 16v13M10 6l12 7"/></svg></div>
-<div><h1>KnotsVault</h1><p class="muted">BLAKE2b node dashboard</p></div></header>
+<div><h1>KnotsVault</h1><p class="muted">BLAKE2b node dashboard</p></div><button class="connect" id="connectOpen" style="margin-left:auto">Connect</button></header>
+<nav class="nav" aria-label="Node navigation"><button data-page="home" aria-current="page">Home</button><button data-page="insights">Insights</button><button data-page="settings">Settings</button></nav>
+<section class="page" id="home">
 <section class="panel">
 <div class="row"><div class="eyebrow">Chain synchronization</div><span class="badge" id="badge"><span class="dot"></span><span id="state">$status</span></span></div>
 <div id="percent">—</div>
@@ -44,6 +47,18 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <section class="card"><div class="eyebrow">Peers</div><div class="value" id="peers">—</div><small>Connected peers</small></section>
 <section class="card"><div class="eyebrow">Volume free</div><div class="value" id="free">—</div><small id="capacity">Data volume</small></section>
 </div>
+</section>
+<section class="page" id="insights" hidden>
+<section class="panel"><h2>Node insights</h2><p class="note">Live statistics reported by your node.</p>
+<div class="statline"><span>Inbound peers</span><strong id="inPeers">—</strong></div>
+<div class="statline"><span>Outbound peers</span><strong id="outPeers">—</strong></div>
+<div class="statline"><span>Mempool transactions</span><strong id="mpCount">—</strong></div>
+<div class="statline"><span>Mempool size</span><strong id="mpSize">—</strong></div>
+<div class="statline"><span>Traffic received</span><strong id="rx">—</strong></div>
+<div class="statline"><span>Traffic sent</span><strong id="tx">—</strong></div>
+<div class="statline"><span>Difficulty</span><strong id="difficulty">—</strong></div>
+</section></section>
+<section class="page" id="settings" hidden>
 <section class="panel">
 <div class="row"><h2>Storage</h2><span class="badge">$mode</span></div>
 <p class="note" id="chainSize">Block and undo file size unavailable.</p>
@@ -60,9 +75,22 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <p class="notice">$notice</p>
 $removal
 </section>
+</section>
+<dialog id="connectDialog"><h2>Connect to your node</h2><p class="note">RPC is currently available inside the app container using the node's local cookie. A LAN or Tailscale RPC endpoint is not configured by this version.</p><p class="note">Do not expose an unauthenticated RPC endpoint to the internet.</p><button id="connectClose">Close</button></dialog>
 <footer>KnotsVault · Statistics refresh automatically. Verification progress is an estimate reported by the node.</footer>
 </main>
 <script>
+const pages=['home','insights','settings'];
+function showPage(name){
+  if(!pages.includes(name)) name='home';
+  pages.forEach(p=>{document.getElementById(p).hidden=p!==name;});
+  document.querySelectorAll('[data-page]').forEach(b=>{if(b.dataset.page===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+}
+document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.page;}));
+window.addEventListener('hashchange',()=>showPage(location.hash.slice(1)));
+showPage(location.hash.slice(1));
+document.getElementById('connectOpen').addEventListener('click',()=>document.getElementById('connectDialog').showModal());
+document.getElementById('connectClose').addEventListener('click',()=>document.getElementById('connectDialog').close());
 const el = id => document.getElementById(id);
 const put = (id, value) => { el(id).textContent = value; };
 const number = n => typeof n === 'number' && Number.isFinite(n);
@@ -91,6 +119,14 @@ async function refresh(){
     put('free',data.disk?bytes(data.disk.free):'—');
     put('capacity',data.disk?bytes(data.disk.total)+' total volume':'Data volume');
     put('chainSize',chain && number(chain.size_on_disk)?'Block and undo files: '+bytes(chain.size_on_disk):'Block and undo file size unavailable.');
+    const val=n=>number(n)?n.toLocaleString():'—';
+    put('inPeers',val(data.network?.connections_in));
+    put('outPeers',val(data.network?.connections_out));
+    put('mpCount',val(data.mempool?.size));
+    put('mpSize',bytes(data.mempool?.bytes));
+    put('rx',bytes(data.traffic?.totalbytesrecv));
+    put('tx',bytes(data.traffic?.totalbytessent));
+    put('difficulty',val(chain?.difficulty));
     el('rollingPanel').hidden=!data.rolling;
     if(data.rolling){
       const r=data.rolling, pct=r.total>0?Math.min(100,100*r.done/r.total):0;
