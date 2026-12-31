@@ -28,6 +28,10 @@ class NodeSettingsTests(unittest.TestCase):
         )
         self.assertTrue(catalog["restartRequired"])
 
+    def test_invalid_saved_values_fall_back_to_defaults(self):
+        node_settings.PATH.write_text('{"dbcache": "not-a-number"}')
+        self.assertEqual(node_settings.load()["dbcache"], 450)
+
     def test_save_persists_and_creates_backup(self):
         first = node_settings.save({"dbcache": 1024, "rejecttokens": False}, "full")
         self.assertEqual(first["dbcache"], 1024)
