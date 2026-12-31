@@ -16,7 +16,13 @@ edit('src/flatfile.cpp', [(
     '    // Compressed files are immutable. Never create a raw file over one.',
     '    // Sealed files are immutable, even before compression.\n'
     '    if (!read_only && kv::Sealed(path)) return nullptr;\n'
-    '    // Compressed files are immutable. Never create a raw file over one.')])
+    '    // Compressed files are immutable. Never create a raw file over one.'), (
+    '    FILE* file = fsbridge::fopen(path, read_only ? "rb": "rb+");',
+    '''    FILE* file = fsbridge::fopen(path, read_only ? "rb": "rb+");
+#if defined(__linux__) && defined(__GLIBC__)
+    // The converter may have removed the raw file since the existence check.
+    if (!file && read_only) file = kv::CompressedFile::Open(compressed);
+#endif''')])
 
 edit('src/node/blockstorage.cpp', [(
     '#include <flatfile.h>', '#include <flatfile.h>\n#include <kv_seal.h>'), (
@@ -61,7 +67,7 @@ edit('src/init.cpp', [(
     // Reindex scans ordinary block files. Restore indexed files before starting it.
     if (do_reindex || do_reindex_chainstate) {
         for (const auto& entry : std::filesystem::directory_iterator(args.GetBlocksDirPath())) {
-            if (entry.path().extension() == ".kvz") {
+            if (entry.path().extension() == ".kvz" || entry.path().extension() == ".kvsealed") {
                 return InitError(Untranslated("Restore KnotsVault compressed block files before reindexing."));
             }
         }
