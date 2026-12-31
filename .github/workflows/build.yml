@@ -1,11 +1,14 @@
 name: Build KnotsVault
 on:
   push:
-    branches: [main, feature/compressed-pruned, experiment/native-read-adapter, fix/indexed-archive-api-020, fix/release-image-alignment-022, fix/rolling-node-statistics-023, feature/node-navigation-024]
+    branches: [main, feature/compressed-pruned, experiment/native-read-adapter, fix/indexed-archive-api-020, fix/release-image-alignment-022, fix/rolling-node-statistics-023, feature/node-navigation-024, feature/complete-settings-and-storage-profile-ui]
     tags: ["v*"]
   workflow_dispatch:
+concurrency:
+  group: knotsvault-build-${{ github.ref }}
+  cancel-in-progress: true
 env:
-  RELEASE_VERSION: "0.2.6"
+  RELEASE_VERSION: "0.2.10"
 permissions:
   contents: read
   packages: write

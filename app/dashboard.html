@@ -15,6 +15,7 @@ h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-1.3px;line-height:1.15}h2{fon
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .badge{border:1px solid #365367;border-radius:30px;padding:5px 12px;color:var(--muted);font-size:13px;display:inline-flex;align-items:center;gap:8px}
 .dot{width:8px;height:8px;border-radius:50%;background:#8798aa}.badge.live .dot{background:var(--accent);box-shadow:0 0 12px #56ddc166}
+.profile-badge{border-color:#805b2b;color:#ffd18a;background:#342817}.profile-badge .dot{background:#ffad42;box-shadow:0 0 10px #ffad4266}
 .progress{height:10px;border-radius:8px;background:#26384d;overflow:hidden;margin:16px 0 8px}
 #bar{height:100%;width:0;background:linear-gradient(90deg,#2c9caa,var(--accent));border-radius:8px;transition:width .4s}
 #percent{font-size:32px;font-weight:700;letter-spacing:-1.5px;margin-top:12px}
@@ -29,7 +30,7 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 @media(max-width:640px){main{padding:22px 14px}.grid{grid-template-columns:1fr 1fr}.panel{padding:18px}.card{padding:14px}}
 @media(max-width:380px){.grid{grid-template-columns:1fr}}
 .nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 20px}.nav button,.connect{background:#203449;color:var(--text);border:1px solid var(--line);font-weight:500}.nav button[aria-current="page"]{background:var(--accent);color:#08241f}.page[hidden],dialog[hidden]{display:none!important}dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;max-width:min(90vw,480px)}dialog::backdrop{background:#0009}.statline{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
-.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted)}input{font:inherit;background:#0d1928;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px}
+.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted)}input{font:inherit;background:#0d1928;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px}.setting-group{border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}.setting-group summary{cursor:pointer;font-weight:700}.setting-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 18px;padding:12px 0;border-bottom:1px solid var(--line)}.setting-field:last-child{border-bottom:0}.setting-field p{grid-column:1/-1;color:var(--muted);font-size:13px}.setting-field input[type=number]{width:150px}.setting-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 </style>
 </head>
 <body><main>
@@ -38,7 +39,7 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <nav class="nav" aria-label="Node navigation"><button data-page="home" aria-current="page">Home</button><button data-page="insights">Insights</button><button data-page="settings">Settings</button></nav>
 <section class="page" id="home">
 <section class="panel">
-<div class="row"><div class="eyebrow">Chain synchronization</div><span class="badge" id="badge"><span class="dot"></span><span id="state">$status</span></span></div>
+<div class="row"><div class="eyebrow">Chain synchronization</div><div class="row" style="justify-content:flex-end"><span class="badge profile-badge" title="Active storage profile"><span class="dot"></span><span id="storageProfile">$storageProfile</span></span><span class="badge" id="badge"><span class="dot"></span><span id="state">$status</span></span></div></div>
 <div id="percent">—</div>
 <div class="progress" role="progressbar" aria-label="Estimated verification progress" aria-valuemin="0" aria-valuemax="100" id="progress"><div id="bar"></div></div>
 <div class="row muted"><span id="progressLabel">Waiting for node statistics</span><span id="network">—</span></div>
@@ -80,21 +81,69 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <p class="notice">$notice</p>
 $removal
 </section>
+<section class="panel">
+<h2>Node settings</h2>
+<p class="note">Settings are saved locally, backed up before each change, validated, and applied by restarting the node. Network services that KnotsVault does not run (such as Tor and I2P) are intentionally not exposed here.</p>
+<div id="settingsEditor"><p class="note">Loading node settings…</p></div>
 </section>
-<dialog id="connectDialog"><h2>Connect to your node</h2><p class="note">RPC is currently available inside the app container using the node's local cookie. A LAN or Tailscale RPC endpoint is not configured by this version.</p><p class="note">Do not expose an unauthenticated RPC endpoint to the internet.</p><button id="connectClose">Close</button></dialog>
+</section>
+<dialog id="connectDialog"><h2>Connect to your node</h2>
+<p class="note">Authenticated local RPC over your Umbrel LAN. HTTP does not encrypt credentials, so use only a trusted local network. Do not forward this port from your router.</p>
+<div class="statline"><span>RPC endpoint</span><strong id="rpcEndpoint">Loading…</strong></div>
+<div class="statline"><span>RPC port</span><strong id="rpcPort">18444</strong></div>
+<div class="statline"><span>P2P endpoint</span><strong id="p2pEndpoint">Loading…</strong></div>
+<div class="statline"><span>P2P port</span><strong id="p2pPort">18445</strong></div>
+<div class="statline"><span>Username</span><strong id="rpcUser">—</strong></div>
+<div class="statline"><span>Password</span><strong id="rpcPass">—</strong></div>
+<button id="rpcCopy" type="button">Copy connection details</button>
+<button id="rpcTest" type="button" class="connect">Test local RPC</button>
+<p class="note" id="rpcTestResult" role="status">Test checks the local node's authenticated RPC endpoint.</p>
+<p class="note">P2P is available on the Umbrel LAN port shown above. Tor is not hosted by KnotsVault; use your own Tailscale route by substituting the Umbrel LAN IP with your Tailscale IP.</p>
+<button id="connectClose">Close</button></dialog>
 <footer>KnotsVault · Statistics refresh automatically. Verification progress is an estimate reported by the node.</footer>
 </main>
 <script>
 const pages=['home','insights','settings'];
+let rpcDetails=null;
+async function loadRpcDetails(){
+  try{
+    const response=await fetch('/api/connect',{cache:'no-store'});
+    if(!response.ok) throw new Error('RPC details unavailable');
+    rpcDetails=await response.json();
+    put('rpcEndpoint','<Umbrel LAN IP>:'+rpcDetails.port);
+    put('rpcPort',String(rpcDetails.port));
+    put('p2pEndpoint','<Umbrel LAN IP>:'+rpcDetails.p2p_port);
+    put('p2pPort',String(rpcDetails.p2p_port));
+    put('rpcUser',rpcDetails.username);
+    put('rpcPass',rpcDetails.password);
+  }catch(e){put('rpcEndpoint','Unavailable');}
+}
 function showPage(name){
   if(!pages.includes(name)) name='home';
   pages.forEach(p=>{document.getElementById(p).hidden=p!==name;});
   document.querySelectorAll('[data-page]').forEach(b=>{if(b.dataset.page===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
 }
 document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.page;}));
-window.addEventListener('hashchange',()=>showPage(location.hash.slice(1)));
+window.addEventListener('hashchange',()=>{showPage(location.hash.slice(1));
+if(location.hash==='#settings')loadSettingsEditor();});
 showPage(location.hash.slice(1));
-document.getElementById('connectOpen').addEventListener('click',()=>document.getElementById('connectDialog').showModal());
+document.getElementById('connectOpen').addEventListener('click',()=>{document.getElementById('connectDialog').showModal();loadRpcDetails();});
+document.getElementById('rpcCopy').addEventListener('click',async()=>{
+  if(!rpcDetails)return;
+  const details='RPC host: <Umbrel LAN IP>\nRPC port: '+rpcDetails.port+'\nRPC username: '+rpcDetails.username+'\nRPC password: '+rpcDetails.password+'\nP2P host: <Umbrel LAN IP>\nP2P port: '+rpcDetails.p2p_port;
+  try{await navigator.clipboard.writeText(details);el('rpcCopy').textContent='Copied';}
+  catch(e){el('rpcCopy').textContent='Clipboard unavailable';}
+});
+document.getElementById('rpcTest').addEventListener('click',async()=>{
+  const button=el('rpcTest'), output=el('rpcTestResult');
+  button.disabled=true;output.textContent='Testing authenticated local RPC…';
+  try{
+    const response=await fetch('/api/connect/test',{cache:'no-store'});
+    const result=await response.json();
+    output.textContent=result.ok?result.message+' Network: '+result.chain+' · Height: '+result.blocks:result.message;
+  }catch(error){output.textContent='RPC test failed: '+error.message;}
+  finally{button.disabled=false;}
+});
 document.getElementById('connectClose').addEventListener('click',()=>document.getElementById('connectDialog').close());
 const el = id => document.getElementById(id);
 const put = (id, value) => { el(id).textContent = value; };
@@ -141,11 +190,70 @@ async function renderHistory(){
     }
   } catch(e) {}
 }
+async function loadSettingsEditor(){
+  const root=el('settingsEditor');
+  try{
+    const response=await fetch('/api/settings',{cache:'no-store'});
+    if(!response.ok) throw new Error('Settings could not be loaded');
+    const data=await response.json();
+    root.replaceChildren();
+    for(const category of data.categories){
+      const group=document.createElement('details');group.className='setting-group';group.open=category.id==='peers';
+      const summary=document.createElement('summary');summary.textContent=category.label;group.appendChild(summary);
+      for(const field of category.fields){
+        const row=document.createElement('div');row.className='setting-field';
+        const label=document.createElement('label');label.textContent=field.label;
+        let input=null;
+        if(field.type==='readonly'){
+          const value=document.createElement('strong');value.textContent=field.value;row.append(label,value);
+        }else{
+          input=document.createElement('input');input.dataset.key=field.key;
+          if(field.type==='boolean'){input.type='checkbox';input.checked=Boolean(field.value);}
+          else{input.type='number';input.step=String(field.step??1);input.value=String(field.value);if(field.min!==undefined)input.min=String(field.min);if(field.max!==undefined)input.max=String(field.max);}
+          label.htmlFor='setting-'+field.key;input.id='setting-'+field.key;
+          row.append(label,input);
+        }
+        const description=document.createElement('p');description.textContent=field.description+(field.unit?' ('+field.unit+')':'');row.appendChild(description);
+        group.appendChild(row);
+      }
+      root.appendChild(group);
+    }
+    const actions=document.createElement('div');actions.className='setting-actions';
+    const saveButton=document.createElement('button');saveButton.type='button';saveButton.textContent='Save and restart node';
+    const defaultsButton=document.createElement('button');defaultsButton.type='button';defaultsButton.className='connect';defaultsButton.textContent='Restore defaults';
+    const status=document.createElement('p');status.className='note';status.setAttribute('role','status');
+    saveButton.addEventListener('click',async()=>{
+      const values={};
+      root.querySelectorAll('[data-key]').forEach(input=>{values[input.dataset.key]=input.type==='checkbox'?input.checked:Number(input.value);});
+      saveButton.disabled=true;status.textContent='Saving settings and restarting the node…';
+      try{
+        const result=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)});
+        if(!result.ok) throw new Error((await result.text())||'Settings were rejected');
+        status.textContent='Settings accepted. The node is restarting; watch the status message above.';
+      }catch(error){status.textContent=error.message;}
+      finally{saveButton.disabled=false;}
+    });
+    defaultsButton.addEventListener('click',async()=>{
+      if(!confirm('Restore all node settings to KnotsVault defaults and restart the node?'))return;
+      defaultsButton.disabled=true;status.textContent='Restoring defaults and restarting…';
+      try{
+        const result=await fetch('/api/settings/defaults',{method:'POST'});
+        if(!result.ok)throw new Error('Could not restore defaults');
+        status.textContent='Default settings accepted; the node is restarting. Reopen Settings to refresh the values.';
+      }catch(error){status.textContent=error.message;}
+      finally{defaultsButton.disabled=false;}
+    });
+    actions.append(saveButton,defaultsButton);root.append(actions,status);
+  }catch(error){root.textContent=error.message;}
+}
+if(location.hash==='#settings')loadSettingsEditor();
 async function refresh(){
   try {
     const response=await fetch('/api/status',{cache:'no-store'});
     if(!response.ok) throw new Error('Unavailable');
     const data=await response.json(), chain=data.chain;
+    const profileLabels={pruned:'Pruned',full:'Full archival',compressed:'Compressed archive',rolling:'Compressed (online)'};
+    put('storageProfile',profileLabels[data.mode]||'Not configured');
     put('state',data.busy?'Working':!data.running?(data.mode==='compressed'?'Cold archive':'Stopped'):!chain?'Starting':chain.initialblockdownload?'Syncing':'Running');
     el('badge').classList.toggle('live',Boolean(data.running && chain));
     const pct=chain && number(chain.verificationprogress)?Math.min(100,Math.max(0,chain.verificationprogress*100)):null;
