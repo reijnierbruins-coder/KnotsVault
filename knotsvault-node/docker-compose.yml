@@ -5,11 +5,12 @@ services:
       APP_HOST: app
       APP_PORT: 3000
   app:
-    image: ghcr.io/reijnierbruins-coder/knotsvault:0.2.7
+    image: ghcr.io/reijnierbruins-coder/knotsvault:0.2.8
     user: "1000:1000"
     restart: on-failure
     stop_grace_period: 20m
     ports:
       - "18444:8333"
+      - "18443:18443"
     volumes:
       - ${APP_DATA_DIR}/data:/data
