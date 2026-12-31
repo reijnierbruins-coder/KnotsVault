@@ -36,7 +36,7 @@ class StorageTests(unittest.TestCase):
 
     def test_full_archive_transition(self):
         with patch.object(server, "start_node"), patch.object(server, "stop_node"), \
-             patch.object(archive, "pack") as pack, patch.object(archive, "compare") as compare:
+             patch.object(archive, "pack", return_value=10240) as pack, patch.object(archive, "compare") as compare:
             server.change_mode("full")
             server.change_mode("compressed")
             self.assertEqual(server.settings()["mode"], "compressed")
