@@ -19,6 +19,11 @@ The Python `Reader.read_at(offset, length)` interface reads only the needed
 independently compressed chunks, including reads spanning chunk boundaries.
 The format uses zlib and SHA-256 per chunk for this experiment. It creates new
 outputs only. A successful comparison establishes byte equality for that file.
+A standalone C++ reader in `native/indexed_read.cpp` reads the same format.
+It requires C++17, zlib and OpenSSL development libraries. CI compiles it and
+checks its output against Python-generated archives. This executable is not
+linked into the Knots daemon.
+
 The prototype includes tests for random and concurrent reads, empty files,
 corruption, truncation, and existing destinations.
 
