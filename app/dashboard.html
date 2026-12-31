@@ -90,10 +90,15 @@ $removal
 <dialog id="connectDialog"><h2>Connect to your node</h2>
 <p class="note">Authenticated local RPC over your Umbrel LAN. HTTP does not encrypt credentials, so use only a trusted local network. Do not forward this port from your router.</p>
 <div class="statline"><span>RPC endpoint</span><strong id="rpcEndpoint">Loading…</strong></div>
-<div class="statline"><span>Port</span><strong id="rpcPort">18444</strong></div>
+<div class="statline"><span>RPC port</span><strong id="rpcPort">18444</strong></div>
+<div class="statline"><span>P2P endpoint</span><strong id="p2pEndpoint">Loading…</strong></div>
+<div class="statline"><span>P2P port</span><strong id="p2pPort">18445</strong></div>
 <div class="statline"><span>Username</span><strong id="rpcUser">—</strong></div>
 <div class="statline"><span>Password</span><strong id="rpcPass">—</strong></div>
 <button id="rpcCopy" type="button">Copy connection details</button>
+<button id="rpcTest" type="button" class="connect">Test local RPC</button>
+<p class="note" id="rpcTestResult" role="status">Test checks the local node's authenticated RPC endpoint.</p>
+<p class="note">P2P is available on the Umbrel LAN port shown above. Tor is not hosted by KnotsVault; use your own Tailscale route by substituting the Umbrel LAN IP with your Tailscale IP.</p>
 <button id="connectClose">Close</button></dialog>
 <footer>KnotsVault · Statistics refresh automatically. Verification progress is an estimate reported by the node.</footer>
 </main>
@@ -107,6 +112,8 @@ async function loadRpcDetails(){
     rpcDetails=await response.json();
     put('rpcEndpoint','<Umbrel LAN IP>:'+rpcDetails.port);
     put('rpcPort',String(rpcDetails.port));
+    put('p2pEndpoint','<Umbrel LAN IP>:'+rpcDetails.p2p_port);
+    put('p2pPort',String(rpcDetails.p2p_port));
     put('rpcUser',rpcDetails.username);
     put('rpcPass',rpcDetails.password);
   }catch(e){put('rpcEndpoint','Unavailable');}
@@ -126,6 +133,16 @@ document.getElementById('rpcCopy').addEventListener('click',async()=>{
   const details='RPC host: <Umbrel LAN IP>\nRPC port: '+rpcDetails.port+'\nRPC username: '+rpcDetails.username+'\nRPC password: '+rpcDetails.password;
   try{await navigator.clipboard.writeText(details);el('rpcCopy').textContent='Copied';}
   catch(e){el('rpcCopy').textContent='Clipboard unavailable';}
+});
+document.getElementById('rpcTest').addEventListener('click',async()=>{
+  const button=el('rpcTest'), output=el('rpcTestResult');
+  button.disabled=true;output.textContent='Testing authenticated local RPC…';
+  try{
+    const response=await fetch('/api/connect/test',{cache:'no-store'});
+    const result=await response.json();
+    output.textContent=result.ok?result.message+' Network: '+result.chain+' · Height: '+result.blocks:result.message;
+  }catch(error){output.textContent='RPC test failed: '+error.message;}
+  finally{button.disabled=false;}
 });
 document.getElementById('connectClose').addEventListener('click',()=>document.getElementById('connectDialog').close());
 const el = id => document.getElementById(id);
