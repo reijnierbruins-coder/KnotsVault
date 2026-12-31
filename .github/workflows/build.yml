@@ -37,6 +37,7 @@ jobs:
           if ! docker manifest inspect "$image" >/dev/null 2>&1; then
             docker build -t "$image" toolchain
             docker run --rm --network none -v "$PWD/native:/native:ro" -v "$PWD/experimental/indexed-archive/app:/prototype:ro" --entrypoint python3 "$image" /native/test_node_reads.py
+          docker run --rm --network none -v "$PWD/native:/native:ro" --entrypoint python3 "$image" /native/test_node_reads.py
           docker push "$image"
           fi
   toolchain-manifest:
