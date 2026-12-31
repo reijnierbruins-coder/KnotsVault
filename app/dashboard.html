@@ -47,11 +47,16 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <section class="panel">
 <div class="row"><h2>Storage</h2><span class="badge">$mode</span></div>
 <p class="note" id="chainSize">Block and undo file size unavailable.</p>
+<div id="rollingPanel" hidden>
+<div class="row"><span class="eyebrow">Online compression</span><span class="badge" id="rollingPhase">Waiting</span></div>
+<div class="progress"><div id="rollingBar" style="height:100%;width:0;background:var(--accent)"></div></div>
+<p class="note" id="rollingDetail">Waiting for sealed block files.</p>
+</div>
 <form method="post" action="/storage" onsubmit="return confirm('Changing storage can stop the node for a long time. Continue?')">
 <div class="row"><label for="mode" class="muted">Storage profile</label><select id="mode" name="mode">$options</select><button $disabled>Apply profile</button></div>
 </form>
-<p class="note">Pruned storage removes old blocks. Full storage retains history. Compressed storage creates an offline archive of the current profile. A compressed pruned node remains pruned when restored. Select its original profile to restore it. Conversion and restoration require space for both copies.</p>
-<p class="note">The node stops while compressed. The uncompressed copy is retained until you explicitly remove it. Keep independent wallet backups.</p>
+<p class="note">Pruned storage removes old blocks. Full storage retains history. Online compression keeps sealed block files in indexed compressed form while the node runs. Recent blocks and undo files remain uncompressed.</p>
+<p class="note">Changing profiles stops the node temporarily. Returning to an uncompressed profile requires enough free space to restore the files. Previously pruned history is still missing.</p>
 <p class="notice">$notice</p>
 $removal
 </section>
@@ -86,6 +91,13 @@ async function refresh(){
     put('free',data.disk?bytes(data.disk.free):'—');
     put('capacity',data.disk?bytes(data.disk.total)+' total volume':'Data volume');
     put('chainSize',chain && number(chain.size_on_disk)?'Block and undo files: '+bytes(chain.size_on_disk):'Block and undo file size unavailable.');
+    el('rollingPanel').hidden=!data.rolling;
+    if(data.rolling){
+      const r=data.rolling, pct=r.total>0?Math.min(100,100*r.done/r.total):0;
+      put('rollingPhase',r.phase);
+      el('rollingBar').style.width=pct+'%';
+      put('rollingDetail',r.file?r.file+' · '+bytes(r.done)+' / '+bytes(r.total):'Waiting for eligible sealed files.');
+    }
     if (data.busy && !document.querySelector('button').disabled) location.reload();
     if (!data.busy && $working) location.reload();
   } catch(e) { put('state','Unavailable'); el('badge').classList.remove('live'); }
@@ -94,3 +106,4 @@ async function refresh(){
 refresh();
 </script>
 </body></html>
+
