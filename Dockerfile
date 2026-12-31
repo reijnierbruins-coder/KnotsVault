@@ -1,4 +1,4 @@
-ARG TOOLCHAIN=ghcr.io/reijnierbruins-coder/knotsvault-toolchain:bookworm-v1
+ARG TOOLCHAIN=ghcr.io/reijnierbruins-coder/knotsvault-toolchain@sha256:a5a6b6a92d0195e5653cb3dce973cffc84b41efbf90d925865b6153f426fb66f
 FROM ${TOOLCHAIN} AS build
 WORKDIR /src
 COPY vendor/bitcoin-knots-b4c8f9f4.tar.gz /tmp/knots.tar.gz

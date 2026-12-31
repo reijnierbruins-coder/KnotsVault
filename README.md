@@ -40,9 +40,11 @@ independence from third-party registries and repositories has **not** been
 achieved for bootstrap. A fully self-contained toolchain snapshot and a
 reproducible bootstrap process remain outstanding.
 
-The toolchain tag is mutable. Pin the verified multi-architecture digest after
-the first successful build. The workflow reuses existing architecture tags;
-increment the toolchain version when its contents change.
+The application Dockerfile pins the toolchain manifest digest. The bootstrap
+workflow reuses existing architecture tags. Increment the toolchain version
+and update the digest when its contents change. Development images receive a
+0.1.0-dev.<commit> tag. A version tag such as v0.1.0 publishes the corresponding
+0.1.0 image for the Umbrel manifest.
 
 ## Provenance
 

@@ -73,6 +73,15 @@ jobs:
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           image="ghcr.io/${GITHUB_REPOSITORY,,}:sha-$GITHUB_SHA-$ARCH"
           docker build --network=none -t "$image" .
+          docker run --rm --entrypoint sh "$image" -c '
+            set -eu
+            bitcoind -version
+            mkdir -p /tmp/kv-test/input
+            printf "KnotsVault archive test\n" > /tmp/kv-test/input/example
+            python3 /opt/knotsvault/archive.py pack /tmp/kv-test/input /tmp/kv-test/example.tar.zst
+            python3 /opt/knotsvault/archive.py restore /tmp/kv-test/example.tar.zst /tmp/kv-test/restored
+            diff -r /tmp/kv-test/input /tmp/kv-test/restored
+          '
           docker push "$image"
   manifest:
     needs: app
@@ -85,6 +94,7 @@ jobs:
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           docker buildx imagetools create -t "$image:sha-$GITHUB_SHA" "$image:sha-$GITHUB_SHA-amd64" "$image:sha-$GITHUB_SHA-arm64"
+          docker buildx imagetools create -t "$image:0.1.0-dev.$GITHUB_SHA" "$image:sha-$GITHUB_SHA"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             version="${GITHUB_REF_NAME#v}"
             docker buildx imagetools create -t "$image:$version" "$image:sha-$GITHUB_SHA"
