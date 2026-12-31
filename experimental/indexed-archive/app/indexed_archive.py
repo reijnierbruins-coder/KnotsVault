@@ -16,7 +16,7 @@ DEFAULT_CHUNK = 1024 * 1024
 MAX_CHUNK = 4 * 1024 * 1024
 
 
-def pack(source, destination, chunk_size=DEFAULT_CHUNK, level=3):
+def pack(source, destination, chunk_size=DEFAULT_CHUNK, level=3, progress=None):
     """Create a new file. The source is never modified."""
     source, destination = Path(source), Path(destination)
     if not 4096 <= chunk_size <= MAX_CHUNK:
@@ -29,12 +29,15 @@ def pack(source, destination, chunk_size=DEFAULT_CHUNK, level=3):
             with destination.open("xb") as out:
                 created = True
                 out.write(HEADER.pack(MAGIC, chunk_size, 0, 0))
+                total_size = os.fstat(src.fileno()).st_size
                 while data := src.read(chunk_size):
                     offsets.append(out.tell())
                     compressed = zlib.compress(data, level)
                     out.write(RECORD.pack(len(data), len(compressed), hashlib.sha256(data).digest()))
                     out.write(compressed)
                     total += len(data)
+                    if progress:
+                        progress('Compressing', total, total_size)
                 index = out.tell()
                 for offset in offsets:
                     out.write(OFFSET.pack(offset))
@@ -134,7 +137,7 @@ class Reader:
         return b"".join(parts)
 
 
-def compare(source, packed):
+def compare(source, packed, progress=None):
     with Path(source).open("rb") as src, Reader(packed) as reader:
         if os.fstat(src.fileno()).st_size != reader.size:
             raise ValueError("size mismatch")
@@ -143,6 +146,29 @@ def compare(source, packed):
             if data != reader.read_at(offset, len(data)):
                 raise ValueError("content mismatch")
             offset += len(data)
+            if progress:
+                progress('Verifying', offset, reader.size)
+
+
+def prepare(source, destination, progress=None):
+    """Publish a verified archive beside a sealed file. Never remove the source."""
+    source, destination = Path(source), Path(destination)
+    before = source.stat()
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+        candidate = Path(tmp) / 'candidate'
+        pack(source, candidate, progress=progress)
+        compare(source, candidate, progress=progress)
+        after = source.stat()
+        if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
+                after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns):
+            raise ValueError('source changed during preparation')
+        os.link(candidate, destination)
+        if os.name == 'posix':
+            directory = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
 
 
 def restore(packed, destination):
