@@ -122,6 +122,19 @@ def save(candidate, mode):
 def restore_defaults(mode):
     return save(defaults(), mode)
 
+def for_mode(mode):
+    """Disable indexes that cannot run with a pruned storage profile."""
+    values = load()
+    changed = False
+    if mode in ("pruned", "rolling"):
+        for key in ("blockfilterindex", "peerblockfilters", "coinstatsindex"):
+            if values[key]:
+                values[key] = False
+                changed = True
+    if changed:
+        save(values, mode)
+    return values
+
 def arguments(values):
     args = []
     for key, meta in OPTIONS.items():
