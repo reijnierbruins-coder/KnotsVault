@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'experimental' / 'indexed-archive' / 'app'))
 import indexed_archive
 
 with tempfile.TemporaryDirectory() as tmp:
