@@ -65,6 +65,10 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" | tar -xz --strip-components=1
+      - name: Test native FILE adapter
+        run: |
+          g++ -std=c++20 -D_GNU_SOURCE -I native/test-shim -I native native/test_cookie.cpp -lz -lcrypto -o /tmp/kv-cookie
+          KV_COOKIE_READER=/tmp/kv-cookie python3 native/test_cookie.py
       - name: Run storage tests
         run: python3 -m unittest discover -s tests -v
       - name: Build and publish architecture
