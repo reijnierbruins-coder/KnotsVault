@@ -4,6 +4,7 @@ import hashlib
 import os
 from pathlib import Path
 import struct
+import tempfile
 import threading
 import zlib
 
@@ -144,11 +145,36 @@ def compare(source, packed):
             offset += len(data)
 
 
+def restore(packed, destination):
+    """Restore to a new file without changing the archive or overwriting a file."""
+    destination = Path(destination)
+    temporary = None
+    try:
+        with Reader(packed) as reader:
+            with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as out:
+                temporary = Path(out.name)
+                for offset in range(0, reader.size, reader.chunk_size):
+                    out.write(reader.read_at(offset, min(reader.chunk_size, reader.size - offset)))
+                out.flush()
+                os.fsync(out.fileno())
+        # A hard link publishes the complete file without replacing an existing path.
+        os.link(temporary, destination)
+        if os.name == 'posix':
+            directory = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("pack", "compare"))
+    parser.add_argument("operation", choices=("pack", "compare", "restore"))
     parser.add_argument("source")
     parser.add_argument("packed")
     args = parser.parse_args()
-    {"pack": pack, "compare": compare}[args.operation](args.source, args.packed)
+    {"pack": pack, "compare": compare, "restore": restore}[args.operation](args.source, args.packed)
     print("Completed")
