@@ -170,6 +170,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/connect":
             self.respond(json.dumps(rpc_access.public_details(DATA)).encode(), "application/json")
             return
+        if self.path == "/api/connect/test":
+            self.respond(json.dumps(rpc_access.test_local_rpc(DATA)).encode(), "application/json")
+            return
         if self.path == "/api/history":
             self.respond(json.dumps(history.read()).encode(), "application/json")
             return
