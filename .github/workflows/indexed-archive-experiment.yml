@@ -1,0 +1,26 @@
+name: Indexed archive experiment
+on:
+  push:
+    branches: [experiment/indexed-block-compression]
+  pull_request:
+    paths:
+      - 'experimental/indexed-archive/**'
+      - '.github/workflows/indexed-archive-experiment.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fetch this repository
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" | tar -xz --strip-components=1
+      - name: Compile native reader
+        run: g++ -std=c++17 -O2 -pthread experimental/indexed-archive/native/indexed_read.cpp -lz -lcrypto -o "$RUNNER_TEMP/kv-indexed-read"
+      - name: Run indexed archive tests
+        working-directory: experimental/indexed-archive
+        env:
+          KV_INDEXED_READER: ${{ runner.temp }}/kv-indexed-read
+        run: python3 -m unittest discover -s tests -v
