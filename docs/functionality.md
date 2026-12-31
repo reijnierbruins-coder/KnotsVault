@@ -17,7 +17,7 @@ validation and transaction processing.
 
 ## Local RPC and node settings
 
-The app exposes authenticated JSON-RPC on Umbrel LAN port `18443`. A random credential pair is generated once and persisted in `data/rpc-access.json`; the Connect dialog displays the endpoint format and credentials. RPC access is restricted to private IPv4 ranges and loopback. Do not forward the RPC port from your router. The node settings currently exposed are `blockfilterindex`, `peerblockfilters`, and `rejecttokens`; filter indexing options are rejected for pruned/online-compressed profiles.
+The app exposes authenticated JSON-RPC on Umbrel LAN port `18443`. A random credential pair is generated once and persisted in `data/rpc-access.json`; the Connect dialog displays the endpoint format and credentials. RPC access is restricted to private IPv4 ranges and loopback. HTTP RPC is not encrypted, so use it only on a trusted LAN and do not forward the port from your router. The node settings currently exposed are `blockfilterindex`, `peerblockfilters`, and `rejecttokens`; filter indexing options are rejected for pruned/online-compressed profiles.
 
 ## Not yet exposed in the dashboard
 
