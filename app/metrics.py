@@ -27,7 +27,7 @@ def snapshot(data, node, mode, running):
         result["disk"] = {"total": usage.total, "used": usage.used, "free": usage.free}
     except OSError:
         pass
-    if not running or mode not in ("pruned", "full"):
+    if not running or mode not in ("pruned", "full", "rolling"):
         return result
     methods = ("getblockchaininfo", "getnetworkinfo", "getmempoolinfo", "getnettotals")
     futures = [POOL.submit(rpc, node, method) for method in methods]
