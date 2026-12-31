@@ -12,20 +12,24 @@ class MetricsTests(unittest.TestCase):
     def test_stopped_does_not_query_node(self):
         with patch.object(metrics, "rpc") as rpc:
             result = metrics.snapshot(Path("."), Path("node"), "compressed", False)
-        rpc.assert_not_called()
-        self.assertIsNone(result["chain"])
-        self.assertIsNotNone(result["disk"])
+            rpc.assert_not_called()
+            self.assertIsNone(result["chain"])
+            self.assertIsNotNone(result["disk"])
 
     def test_running_reports_only_selected_fields(self):
-        with patch.object(metrics, "rpc", side_effect=[
-            {"blocks": 42, "headers": 50, "verificationprogress": 0.8,
-             "chain": "main", "private": "ignored"},
-            {"connections": 8},
-        ]):
+        replies = {
+            "getblockchaininfo": {"blocks": 42, "headers": 50, "private": "ignored"},
+            "getnetworkinfo": {"connections": 8, "connections_in": 3, "connections_out": 5},
+            "getmempoolinfo": {"size": 20, "bytes": 2000},
+            "getnettotals": {"totalbytesrecv": 100, "totalbytessent": 50},
+        }
+        with patch.object(metrics, "rpc", side_effect=lambda node, method: replies[method]):
             result = metrics.snapshot(Path("."), Path("node"), "full", True)
         self.assertEqual(result["chain"]["blocks"], 42)
         self.assertNotIn("private", result["chain"])
         self.assertEqual(result["peers"], 8)
+        self.assertEqual(result["mempool"]["size"], 20)
+        self.assertEqual(result["traffic"]["totalbytesrecv"], 100)
 
     def test_unavailable_rpc(self):
         with patch.object(metrics.subprocess, "run", side_effect=subprocess.TimeoutExpired("cli", 4)):

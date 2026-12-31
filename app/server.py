@@ -23,6 +23,26 @@ child = None
 worker = None
 busy = False
 message = ""
+operation_progress = None
+progress_started = 0.0
+progress_updated = 0.0
+
+
+def report_progress(phase, done, total):
+    """Publish throttled progress for the active storage operation."""
+    global operation_progress, progress_started, progress_updated
+    now = time.monotonic()
+    with LOCK:
+        changed = not operation_progress or operation_progress["phase"] != phase
+        if changed:
+            progress_started = now
+        if not changed and now - progress_updated < 0.5 and (not total or done < total):
+            return
+        elapsed = now - progress_started
+        remaining = max(0, total - done) * elapsed / done if total and done and elapsed >= 2 else None
+        operation_progress = {"phase": phase, "done": done, "total": total,
+                              "eta_seconds": round(remaining) if remaining is not None else None}
+        progress_updated = now
 
 
 def settings():
@@ -76,12 +96,14 @@ def change_mode(mode):
         if mode == "compressed":
             ARCHIVES.mkdir(parents=True, exist_ok=True)
             dest = ARCHIVES / f"{old}-{time.time_ns()}.tar.zst"
-            archive.pack(NODE, dest)
-            archive.compare(NODE, dest)
-            save({**config, "mode": "compressed", "archive": dest.name, "restore_mode": old})
+            total = archive.pack(NODE, dest, progress=report_progress)
+            archive.compare(NODE, dest, progress=report_progress)
+            save({**config, "mode": "compressed", "archive": dest.name,
+                  "restore_mode": old, "archive_bytes": total})
         elif old == "compressed":
             if not NODE.exists():
-                archive.restore(ARCHIVES / config["archive"], NODE)
+                archive.restore(ARCHIVES / config["archive"], NODE, progress=report_progress,
+                                total=config.get("archive_bytes"))
             save({**config, "mode": mode})
             start_node()
         else:
@@ -98,12 +120,12 @@ def remove_uncompressed():
     if config["mode"] != "compressed" or not NODE.exists():
         raise ValueError("No uncompressed copy is available.")
     stop_node()
-    archive.compare(NODE, ARCHIVES / config["archive"])
+    archive.compare(NODE, ARCHIVES / config["archive"], progress=report_progress)
     shutil.rmtree(NODE)
 
 
 def run_task(action):
-    global busy, message
+    global busy, message, operation_progress
     try:
         action()
         result = "Operation completed."
@@ -112,14 +134,16 @@ def run_task(action):
     with LOCK:
         message = result
         busy = False
+        operation_progress = None
 
 
 def schedule(action):
-    global busy, worker, message
+    global busy, worker, message, operation_progress
     with LOCK:
         if busy:
             return False
         busy = True
+        operation_progress = {"phase": "Starting", "done": 0, "total": None, "eta_seconds": None}
         message = "Operation in progress. This may take a long time."
         worker = threading.Thread(target=run_task, args=(action,))
         worker.start()
@@ -133,8 +157,9 @@ class Handler(BaseHTTPRequestHandler):
                 mode = settings()["mode"]
                 running = child is not None and child.poll() is None
                 working = busy
+                progress = operation_progress
             payload = metrics.snapshot(DATA, NODE, mode, running and not working)
-            payload.update(mode=mode, running=running, busy=working)
+            payload.update(mode=mode, running=running, busy=working, operation_progress=progress)
             self.respond(json.dumps(payload).encode(), "application/json")
             return
         if self.path != "/":
