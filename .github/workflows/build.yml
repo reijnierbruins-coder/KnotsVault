@@ -1,7 +1,7 @@
 name: Build KnotsVault
 on:
   push:
-    branches: [main, feature/compressed-pruned]
+    branches: [main, feature/compressed-pruned, experiment/native-read-adapter]
     tags: ["v*"]
   workflow_dispatch:
 env:
