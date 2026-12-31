@@ -1,9 +1,11 @@
 name: Build KnotsVault
 on:
   push:
-    branches: [build/standalone-umbrel]
+    branches: [main, build/standalone-umbrel]
     tags: ["v*"]
   workflow_dispatch:
+env:
+  RELEASE_VERSION: "0.1.0"
 permissions:
   contents: read
   packages: write
@@ -79,6 +81,7 @@ jobs:
             mkdir -p /tmp/kv-test/input
             printf "KnotsVault archive test\n" > /tmp/kv-test/input/example
             python3 /opt/knotsvault/archive.py pack /tmp/kv-test/input /tmp/kv-test/example.tar.zst
+            python3 /opt/knotsvault/archive.py compare /tmp/kv-test/input /tmp/kv-test/example.tar.zst
             python3 /opt/knotsvault/archive.py restore /tmp/kv-test/example.tar.zst /tmp/kv-test/restored
             diff -r /tmp/kv-test/input /tmp/kv-test/restored
           '
@@ -94,8 +97,9 @@ jobs:
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           docker buildx imagetools create -t "$image:sha-$GITHUB_SHA" "$image:sha-$GITHUB_SHA-amd64" "$image:sha-$GITHUB_SHA-arm64"
-          docker buildx imagetools create -t "$image:0.1.0-dev.$GITHUB_SHA" "$image:sha-$GITHUB_SHA"
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
-            docker buildx imagetools create -t "$image:$version" "$image:sha-$GITHUB_SHA"
+          docker buildx imagetools create -t "$image:$RELEASE_VERSION-dev.$GITHUB_SHA" "$image:sha-$GITHUB_SHA"
+          if [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/tags/v* ]]; then
+            if ! docker manifest inspect "$image:$RELEASE_VERSION" >/dev/null 2>&1; then
+              docker buildx imagetools create -t "$image:$RELEASE_VERSION" "$image:sha-$GITHUB_SHA"
+            fi
           fi
