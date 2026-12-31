@@ -1,7 +1,7 @@
 manifestVersion: 1.1
 id: knotsvault-node
 name: KnotsVault
-version: "0.2.0"
+version: "0.2.2"
 category: bitcoin
 tagline: BLAKE2b Knots node with storage profiles
 description: >-
