@@ -45,3 +45,6 @@ with (root / 'src/CMakeLists.txt').open('a', encoding='utf-8') as cmake:
 find_library(KV_ZLIB NAMES z libz.so.1 REQUIRED)
 target_link_libraries(bitcoin_node PRIVATE ${KV_ZLIB})
 ''')
+
+import runpy
+runpy.run_path(str(here / 'apply_rolling.py'), init_globals={'root': root, 'here': here})
