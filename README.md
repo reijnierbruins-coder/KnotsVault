@@ -14,7 +14,9 @@ and add the GitHub URL for this repository. Open **KnotsVault** and install
   Pruned history cannot be recovered by switching to full mode.
 * **Full** retains historical blocks. Choose it on a fresh installation if
   you may want compressed archival storage later.
-* **Compressed** stops a full node and creates a Zstandard cold archive.
+* **Compressed** stops a pruned or full node and creates a Zstandard cold archive.
+  A pruned snapshot retains only its existing history and restores to pruned mode.
+  A full snapshot restores to full mode.
   It compares the archive with the stopped data. The original remains until
   you explicitly choose to remove the uncompressed copy. Restoring to full
   mode recreates the node directory if it was removed, then starts the node.
@@ -34,8 +36,8 @@ independently establish which chain the node has followed.
 
 GitHub Actions builds amd64 and arm64 images, runs storage tests and an archive
 round trip, and publishes a multi-architecture GHCR manifest. Development
-images are tagged `0.1.1-dev.<commit>`. A Git tag such as `v0.1.1` publishes
-the matching `0.1.1` image. The Umbrel manifest uses that release tag.
+images are tagged `0.1.2-dev.<commit>`. A Git tag such as `v0.1.2` publishes
+the matching `0.1.2` image. The Umbrel manifest uses that release tag.
 
 Normal application builds use the project-owned toolchain image and vendored
 source. The first toolchain bootstrap downloads Ubuntu and its packages from
