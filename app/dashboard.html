@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KnotsVault</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--bg:#0b1421;--panel:#142235;--line:#283b50;--text:#eaf1fa;--muted:#9fb1c6;--accent:#56ddc1}
+body{margin:0;background:radial-gradient(ellipse at 85% 0%,#173446 0%,transparent 42%),var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif;min-height:100vh}
+main{max-width:1020px;margin:auto;padding:36px 22px 60px} header{display:flex;align-items:center;gap:14px;margin-bottom:32px}
+.logo{width:48px;height:48px;border:1px solid #3c726d;border-radius:15px;background:#183c3c;display:grid;place-items:center;color:var(--accent)}
+h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-1.3px;line-height:1.15}h2{font-size:19px;letter-spacing:-.4px}
+.muted,small{color:var(--muted)}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.6px;color:var(--muted);font-weight:700}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;margin-bottom:16px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.badge{border:1px solid #365367;border-radius:30px;padding:5px 12px;color:var(--muted);font-size:13px;display:inline-flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:#8798aa}.badge.live .dot{background:var(--accent);box-shadow:0 0 12px #56ddc166}
+.progress{height:10px;border-radius:8px;background:#26384d;overflow:hidden;margin:16px 0 8px}
+#bar{height:100%;width:0;background:linear-gradient(90deg,#2c9caa,var(--accent));border-radius:8px;transition:width .4s}
+#percent{font-size:32px;font-weight:700;letter-spacing:-1.5px;margin-top:12px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
+.value{font-size:24px;font-weight:650;letter-spacing:-.8px;overflow-wrap:anywhere;margin:6px 0}
+form{margin-top:16px}select,button{font:inherit;border-radius:10px;padding:10px 14px}
+select{background:#0d1928;color:var(--text);border:1px solid var(--line);min-width:145px}
+button{border:0;background:var(--accent);color:#08241f;font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+label{display:inline-block} .note{margin-top:14px;font-size:13px;color:var(--muted)}.notice{margin:12px 0;color:#ffda8b}
+footer{color:var(--muted);font-size:12px;margin-top:20px}
+@media(max-width:640px){main{padding:22px 14px}.grid{grid-template-columns:1fr 1fr}.panel{padding:18px}.card{padding:14px}}
+@media(max-width:380px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<header><div class="logo"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M16 3 27 9v14l-11 6-11-6V9z"/><path d="m5 9 11 7 11-7M16 16v13M10 6l12 7"/></svg></div>
+<div><h1>KnotsVault</h1><p class="muted">BLAKE2b node dashboard</p></div></header>
+<section class="panel">
+<div class="row"><div class="eyebrow">Chain synchronization</div><span class="badge" id="badge"><span class="dot"></span><span id="state">$status</span></span></div>
+<div id="percent">—</div>
+<div class="progress" role="progressbar" aria-label="Estimated verification progress" aria-valuemin="0" aria-valuemax="100" id="progress"><div id="bar"></div></div>
+<div class="row muted"><span id="progressLabel">Waiting for node statistics</span><span id="network">—</span></div>
+</section>
+<div class="grid">
+<section class="card"><div class="eyebrow">Block height</div><div class="value" id="height">—</div><small id="headers">Headers unavailable</small></section>
+<section class="card"><div class="eyebrow">Peers</div><div class="value" id="peers">—</div><small>Connected peers</small></section>
+<section class="card"><div class="eyebrow">Volume free</div><div class="value" id="free">—</div><small id="capacity">Data volume</small></section>
+</div>
+<section class="panel">
+<div class="row"><h2>Storage</h2><span class="badge">$mode</span></div>
+<p class="note" id="chainSize">Block and undo file size unavailable.</p>
+<form method="post" action="/storage" onsubmit="return confirm('Changing storage can stop the node for a long time. Continue?')">
+<div class="row"><label for="mode" class="muted">Storage profile</label><select id="mode" name="mode">$options</select><button $disabled>Apply profile</button></div>
+</form>
+<p class="note">Pruned storage removes old blocks. Full storage retains history. Compressed storage creates an offline archive from a full node. Restoring it requires space for both copies.</p>
+<p class="note">The uncompressed copy is retained until you explicitly remove it. Keep independent wallet backups.</p>
+<p class="notice">$notice</p>
+$removal
+</section>
+<footer>KnotsVault · Statistics refresh automatically. Verification progress is an estimate reported by the node.</footer>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const put = (id, value) => { el(id).textContent = value; };
+const number = n => typeof n === 'number' && Number.isFinite(n);
+function bytes(n) {
+  if (!number(n)) return '—';
+  const units = ['B','KiB','MiB','GiB','TiB','PiB'];
+  let i=0; while(n>=1024 && i<units.length-1){n/=1024;i++;}
+  return n.toFixed(i>0?1:0)+' '+units[i];
+}
+async function refresh(){
+  try {
+    const response=await fetch('/api/status',{cache:'no-store'});
+    if(!response.ok) throw new Error('Unavailable');
+    const data=await response.json(), chain=data.chain;
+    put('state',data.busy?'Working':!data.running?(data.mode==='compressed'?'Cold archive':'Stopped'):!chain?'Starting':chain.initialblockdownload?'Syncing':'Running');
+    el('badge').classList.toggle('live',Boolean(data.running && chain));
+    const pct=chain && number(chain.verificationprogress)?Math.min(100,Math.max(0,chain.verificationprogress*100)):null;
+    put('percent',pct===null?'—':pct.toFixed(2)+'%');
+    el('bar').style.width=(pct||0)+'%';
+    el('progress').setAttribute('aria-valuenow',pct||0);
+    put('progressLabel',chain?(chain.initialblockdownload?'Initial synchronization':'Node verification estimate'):'Waiting for node statistics');
+    put('network',chain && chain.chain?'Network: '+chain.chain:'—');
+    put('height',chain && number(chain.blocks)?chain.blocks.toLocaleString():'—');
+    put('headers',chain && number(chain.headers)?chain.headers.toLocaleString()+' headers':'Headers unavailable');
+    put('peers',number(data.peers)?data.peers.toLocaleString():'—');
+    put('free',data.disk?bytes(data.disk.free):'—');
+    put('capacity',data.disk?bytes(data.disk.total)+' total volume':'Data volume');
+    put('chainSize',chain && number(chain.size_on_disk)?'Block and undo files: '+bytes(chain.size_on_disk):'Block and undo file size unavailable.');
+    if (data.busy && !document.querySelector('button').disabled) location.reload();
+    if (!data.busy && $working) location.reload();
+  } catch(e) { put('state','Unavailable'); el('badge').classList.remove('live'); }
+  setTimeout(refresh,15000);
+}
+refresh();
+</script>
+</body></html>
