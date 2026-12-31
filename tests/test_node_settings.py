@@ -53,6 +53,14 @@ class NodeSettingsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             node_settings.save({"coinstatsindex": True}, "rolling")
 
+    def test_pruned_profile_migrates_incompatible_indexes_off(self):
+        node_settings.PATH.write_text('{"blockfilterindex": true, "peerblockfilters": true, "coinstatsindex": true}\\n')
+        values = node_settings.for_mode("pruned")
+        self.assertFalse(values["blockfilterindex"])
+        self.assertFalse(values["peerblockfilters"])
+        self.assertFalse(values["coinstatsindex"])
+        self.assertTrue(node_settings.BACKUP.exists())
+
     def test_daemon_arguments_are_generated_from_saved_settings(self):
         values = node_settings.defaults()
         values["dbcache"] = 900
