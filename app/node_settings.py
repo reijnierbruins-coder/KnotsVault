@@ -77,7 +77,12 @@ def load():
     except (OSError, ValueError, TypeError):
         pass
     # Migrate the three early KnotsVault controls without losing their values.
-    return validate(values, "full", apply_defaults=True)
+    try:
+        return validate(values, "full", apply_defaults=True)
+    except ValueError:
+        # A manually edited or obsolete settings file must not prevent the node
+        # from starting; defaults are used until the user saves a valid profile.
+        return defaults()
 
 def validate(candidate, mode, apply_defaults=False):
     if not isinstance(candidate, dict):
