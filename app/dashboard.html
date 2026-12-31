@@ -28,6 +28,9 @@ label{display:inline-block} .note{margin-top:14px;font-size:13px;color:var(--mut
 footer{color:var(--muted);font-size:12px;margin-top:20px}
 @media(max-width:640px){main{padding:22px 14px}.grid{grid-template-columns:1fr 1fr}.panel{padding:18px}.card{padding:14px}}
 @media(max-width:380px){.grid{grid-template-columns:1fr}}
+[hidden]{display:none!important} #operationBar{height:100%;width:0;background:var(--accent);border-radius:8px;transition:width .4s}
+#operationPanel .progress{margin:12px 0 6px} .detailgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
+@media(max-width:640px){.detailgrid{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body><main>
@@ -39,11 +42,27 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <div class="progress" role="progressbar" aria-label="Estimated verification progress" aria-valuemin="0" aria-valuemax="100" id="progress"><div id="bar"></div></div>
 <div class="row muted"><span id="progressLabel">Waiting for node statistics</span><span id="network">—</span></div>
 </section>
+<section class="panel" id="operationPanel" hidden aria-live="polite">
+<div class="row"><h2>Storage operation</h2><span class="badge" id="operationPhase">Starting</span></div>
+<div class="progress" role="progressbar" id="operationProgress" aria-label="Storage operation progress" aria-valuemin="0" aria-valuemax="100"><div id="operationBar"></div></div>
+<div class="row muted"><span id="operationAmount">Preparing</span><span id="operationEta">Time remaining unavailable</span></div>
+</section>
 <div class="grid">
 <section class="card"><div class="eyebrow">Block height</div><div class="value" id="height">—</div><small id="headers">Headers unavailable</small></section>
 <section class="card"><div class="eyebrow">Peers</div><div class="value" id="peers">—</div><small>Connected peers</small></section>
 <section class="card"><div class="eyebrow">Volume free</div><div class="value" id="free">—</div><small id="capacity">Data volume</small></section>
 </div>
+<section class="panel">
+<h2>Node details</h2>
+<div class="detailgrid">
+<div><div class="eyebrow">Mempool transactions</div><div class="value" id="mempoolCount">—</div><small id="mempoolSize">—</small></div>
+<div><div class="eyebrow">Peer direction</div><div class="value" id="direction">—</div><small>Inbound / outbound</small></div>
+<div><div class="eyebrow">Difficulty</div><div class="value" id="difficulty">—</div><small>Current chain</small></div>
+<div><div class="eyebrow">Received</div><div class="value" id="received">—</div><small>Since node start</small></div>
+<div><div class="eyebrow">Sent</div><div class="value" id="sent">—</div><small>Since node start</small></div>
+<div><div class="eyebrow">Node version</div><div class="value" id="version">—</div><small>Reported user agent</small></div>
+</div>
+</section>
 <section class="panel">
 <div class="row"><h2>Storage</h2><span class="badge">$mode</span></div>
 <p class="note" id="chainSize">Block and undo file size unavailable.</p>
@@ -67,11 +86,37 @@ function bytes(n) {
   let i=0; while(n>=1024 && i<units.length-1){n/=1024;i++;}
   return n.toFixed(i>0?1:0)+' '+units[i];
 }
+function duration(seconds) {
+  if (!number(seconds)) return 'Time remaining unavailable';
+  if (seconds < 60) return 'About '+Math.ceil(seconds)+' sec remaining';
+  if (seconds < 3600) return 'About '+Math.ceil(seconds/60)+' min remaining';
+  return 'About '+(seconds/3600).toFixed(1)+' hr remaining';
+}
+function operation(data) {
+  el('operationPanel').hidden=!data.busy;
+  const op=data.operation_progress;
+  if (!data.busy || !op) return;
+  put('operationPhase',op.phase);
+  const pct=number(op.total) && op.total>0 ? Math.min(99,100*op.done/op.total) : null;
+  el('operationBar').style.width=(pct||0)+'%';
+  if(pct===null) el('operationProgress').removeAttribute('aria-valuenow');
+  else el('operationProgress').setAttribute('aria-valuenow',pct.toFixed(1));
+  put('operationAmount',pct===null?'Working':pct.toFixed(1)+'% · '+bytes(op.done)+' / ~'+bytes(op.total));
+  put('operationEta',duration(op.eta_seconds));
+}
 async function refresh(){
   try {
     const response=await fetch('/api/status',{cache:'no-store'});
     if(!response.ok) throw new Error('Unavailable');
     const data=await response.json(), chain=data.chain;
+    operation(data);
+    put('mempoolCount',data.mempool && number(data.mempool.size)?data.mempool.size.toLocaleString():'—');
+    put('mempoolSize',data.mempool?bytes(data.mempool.bytes)+' virtual size':'—');
+    put('direction',data.network && number(data.network.connections_in) && number(data.network.connections_out)?data.network.connections_in+' / '+data.network.connections_out:'—');
+    put('difficulty',chain && number(chain.difficulty)?Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:2}).format(chain.difficulty):'—');
+    put('received',data.traffic?bytes(data.traffic.totalbytesrecv):'—');
+    put('sent',data.traffic?bytes(data.traffic.totalbytessent):'—');
+    put('version',data.network && data.network.subversion?data.network.subversion:'—');
     put('state',data.busy?'Working':!data.running?(data.mode==='compressed'?'Cold archive':'Stopped'):!chain?'Starting':chain.initialblockdownload?'Syncing':'Running');
     el('badge').classList.toggle('live',Boolean(data.running && chain));
     const pct=chain && number(chain.verificationprogress)?Math.min(100,Math.max(0,chain.verificationprogress*100)):null;
@@ -89,7 +134,7 @@ async function refresh(){
     if (data.busy && !document.querySelector('button').disabled) location.reload();
     if (!data.busy && $working) location.reload();
   } catch(e) { put('state','Unavailable'); el('badge').classList.remove('live'); }
-  setTimeout(refresh,15000);
+  setTimeout(refresh,5000);
 }
 refresh();
 </script>
