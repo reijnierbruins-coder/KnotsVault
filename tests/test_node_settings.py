@@ -63,6 +63,8 @@ class NodeSettingsTests(unittest.TestCase):
         self.assertIn("-listen=1", args)
         self.assertIn("-blockmaxsize=3985000", args)
         self.assertIn("-maxsendbuffer=5000", args)
+        values["minrelaytxfee"] = 1.5
+        self.assertIn("-minrelaytxfee=0.00001500", node_settings.arguments(values))
 
 
 if __name__ == "__main__":
