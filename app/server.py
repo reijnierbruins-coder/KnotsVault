@@ -1,4 +1,5 @@
 import html
+from string import Template
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
 import archive
+import metrics
 
 DATA = Path("/data")
 SETTINGS = DATA / "storage.json"
@@ -126,41 +128,44 @@ def schedule(action):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/api/status":
+            with LOCK:
+                mode = settings()["mode"]
+                running = child is not None and child.poll() is None
+                working = busy
+            payload = metrics.snapshot(DATA, NODE, mode, running and not working)
+            payload.update(mode=mode, running=running, busy=working)
+            self.respond(json.dumps(payload).encode(), "application/json")
+            return
         if self.path != "/":
             self.send_error(404)
             return
         with LOCK:
-            config = settings()
-            mode = config["mode"]
+            mode = settings()["mode"]
             working = busy
             notice = html.escape(message)
             status = "Running" if child is not None and child.poll() is None else "Stopped"
         options = "".join(
-            f'<option value="{v}"{" selected" if v == mode else ""}>{v}</option>'
+            f'<option value="{v}"{" selected" if v == mode else ""}>{v.title()}</option>'
             for v in ("pruned", "full", "compressed")
         )
-        refresh = '<meta http-equiv="refresh" content="5">' if working else ""
         removal = ""
         if mode == "compressed" and NODE.exists() and not working:
             removal = """<form method="post" action="/remove">
 <label><input type="checkbox" name="confirm" value="yes" required>
 I understand the uncompressed copy will be removed after comparison with the archive.</label>
 <button>Remove uncompressed copy</button></form>"""
-        body = f"""<!doctype html><html><meta charset="utf-8">{refresh}
-<title>KnotsVault</title><body style="font:16px system-ui;max-width:44rem;margin:3rem auto">
-<h1>KnotsVault</h1><p>Node process: {status}</p><p>{notice}</p>
-<form method="post" action="/storage" onsubmit="return confirm('Changing storage can stop the node for a long time. Continue?')">
-<label>Storage profile <select name="mode">{options}</select></label>
-<button {"disabled" if working else ""}>Apply</button></form>
-<p>Choose full on a fresh install for archival storage. Pruned history cannot
-be recovered by changing a setting. Compressed mode stops the node and creates
-a cold archive from full storage. It can be restored by selecting full.</p>
-<p>The uncompressed copy is kept until you explicitly remove it. Keep independent
-wallet backups and allow space for both copies during conversion.</p>{removal}
-</body></html>""".encode()
+        template = Template((Path(__file__).parent / "dashboard.html").read_text())
+        body = template.substitute(status=status, mode=mode.title(), notice=notice,
+            options=options, disabled="disabled" if working else "", removal=removal,
+            working="true" if working else "false").encode()
+        self.respond(body, "text/html; charset=utf-8")
+
+    def respond(self, body, content_type):
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
