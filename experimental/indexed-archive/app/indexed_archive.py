@@ -15,7 +15,7 @@ DEFAULT_CHUNK = 1024 * 1024
 MAX_CHUNK = 4 * 1024 * 1024
 
 
-def pack(source, destination, chunk_size=DEFAULT_CHUNK, level=3):
+def pack(source, destination, chunk_size=DEFAULT_CHUNK, level=3, progress=None):
     """Create a new file. The source is never modified."""
     source, destination = Path(source), Path(destination)
     if not 4096 <= chunk_size <= MAX_CHUNK:
@@ -28,12 +28,16 @@ def pack(source, destination, chunk_size=DEFAULT_CHUNK, level=3):
             with destination.open("xb") as out:
                 created = True
                 out.write(HEADER.pack(MAGIC, chunk_size, 0, 0))
+                if progress:
+                    progress("Compressing", 0, os.fstat(src.fileno()).st_size)
                 while data := src.read(chunk_size):
                     offsets.append(out.tell())
                     compressed = zlib.compress(data, level)
                     out.write(RECORD.pack(len(data), len(compressed), hashlib.sha256(data).digest()))
                     out.write(compressed)
                     total += len(data)
+                    if progress:
+                        progress("Compressing", total, os.fstat(src.fileno()).st_size)
                 index = out.tell()
                 for offset in offsets:
                     out.write(OFFSET.pack(offset))
@@ -168,7 +172,7 @@ def prepare(source, destination, progress=None):
         staged = Path(tmp) / "archive"
         if progress:
             progress("Compressing", 0, source.stat().st_size)
-        pack(source, staged)
+        pack(source, staged, progress=progress)
         if progress:
             progress("Compressing", source.stat().st_size, source.stat().st_size)
         compare(source, staged, progress)
