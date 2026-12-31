@@ -173,6 +173,8 @@ class Handler(BaseHTTPRequestHandler):
             working = busy
             notice = html.escape(message)
             status = "Running" if child is not None and child.poll() is None else "Stopped"
+        profile_labels = {"pruned": "Pruned", "full": "Full archival", "compressed": "Compressed archive", "rolling": "Compressed (online)"}
+        storage_profile = profile_labels.get(mode, "Not configured")
         options = "".join(
             f'<option value="{v}"{" selected" if v == mode else ""}>{"Compressed (online)" if v == "rolling" else v.title()}</option>'
             for v in (("pruned", "full", "compressed") if mode == "compressed" else ("pruned", "full", "rolling"))
@@ -186,6 +188,7 @@ I understand the uncompressed copy will be removed after comparison with the arc
         template = Template((Path(__file__).parent / "dashboard.html").read_text())
         body = template.substitute(status=status, mode=mode.title(), notice=notice,
             options=options, disabled="disabled" if working else "", removal=removal,
+            storageProfile=html.escape(storage_profile),
             working="true" if working else "false").encode()
         self.respond(body, "text/html; charset=utf-8")
 
