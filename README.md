@@ -34,13 +34,14 @@ version tag for a `v<version>` Git tag. The Umbrel manifest currently points to
 must allow the Umbrel device to pull the image.
 
 Normal application builds use the project-owned toolchain image and the
-vendored source archive. The first toolchain bootstrap downloads Debian and
+vendored source archive. The first toolchain bootstrap downloads Ubuntu and
 its packages from external repositories. Consequently the requested complete
 independence from third-party registries and repositories has **not** been
 achieved for bootstrap. A fully self-contained toolchain snapshot and a
 reproducible bootstrap process remain outstanding.
 
-The application Dockerfile pins the toolchain manifest digest. The bootstrap
+The application Dockerfile temporarily uses the noble-v1 toolchain tag.
+Pin its manifest digest after the first successful build. The bootstrap
 workflow reuses existing architecture tags. Increment the toolchain version
 and update the digest when its contents change. Development images receive a
 0.1.0-dev.<commit> tag. A version tag such as v0.1.0 publishes the corresponding
