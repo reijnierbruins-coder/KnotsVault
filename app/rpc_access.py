@@ -16,7 +16,7 @@ def ensure(data_dir):
         if all(isinstance(saved.get(k), str) and saved[k] for k in ("username", "password", "salt")):
             password, username, salt = saved["password"], saved["username"], saved["salt"]
             digest = hmac.new(salt.encode(), password.encode(), hashlib.sha256).hexdigest()
-            return {"username": username, "password": password, "rpcauth": username + ":" + salt + "$" + digest}
+    return {"username": username, "password": password, "rpcauth": username + ":" + salt + "$" + digest}
     except (OSError, ValueError, TypeError):
         pass
     username = "knotsvault"
@@ -28,7 +28,7 @@ def ensure(data_dir):
     tmp.write_text(json.dumps({"username": username, "password": password, "salt": salt}) + "\n")
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
-    return {"username": username, "password": password, "rpcauth": f"{username}:{salt}\${digest}"}
+    return {"username": username, "password": password, "rpcauth": username + ":" + salt + "$" + digest}
 
 def public_details(data_dir):
     credentials = ensure(data_dir)
