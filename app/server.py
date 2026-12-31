@@ -218,9 +218,13 @@ class Handler(BaseHTTPRequestHandler):
 I understand the uncompressed copy will be removed after comparison with the archive.</label>
 <button>Remove uncompressed copy</button></form>"""
         template = Template((Path(__file__).parent / "dashboard.html").read_text())
+        node_opts = node_settings()
         body = template.substitute(status=status, mode=mode.title(), notice=notice,
             options=options, disabled="disabled" if working else "", removal=removal,
             storageProfile=html.escape(storage_profile),
+            blockfilterindex="checked" if node_opts["blockfilterindex"] else "",
+            peerblockfilters="checked" if node_opts["peerblockfilters"] else "",
+            rejecttokens="checked" if node_opts["rejecttokens"] else "",
             working="true" if working else "false").encode()
         self.respond(body, "text/html; charset=utf-8")
 
