@@ -54,7 +54,7 @@ class NodeSettingsTests(unittest.TestCase):
             node_settings.save({"coinstatsindex": True}, "rolling")
 
     def test_pruned_profile_migrates_incompatible_indexes_off(self):
-        node_settings.PATH.write_text('{"blockfilterindex": true, "peerblockfilters": true, "coinstatsindex": true}\\n')
+        node_settings.PATH.write_text('{"blockfilterindex": true, "peerblockfilters": true, "coinstatsindex": true}\n')
         values = node_settings.for_mode("pruned")
         self.assertFalse(values["blockfilterindex"])
         self.assertFalse(values["peerblockfilters"])
