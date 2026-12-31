@@ -35,7 +35,7 @@ class RpcAccessTests(unittest.TestCase):
             self.assertIn(f"-rpcuser={credentials['username']}", command)
             self.assertIn("-stdinrpcpass", command)
             self.assertNotIn(credentials["password"], " ".join(command))
-            self.assertEqual(options["input"], credentials["password"] + "\\n")
+            self.assertEqual(options["input"], credentials["password"] + "\n")
             self.assertTrue(options["check"])
             self.assertEqual(options["timeout"], 4)
 
