@@ -4,15 +4,14 @@ import json
 import shutil
 import subprocess
 
+import rpc_access
+
 POOL = ThreadPoolExecutor(max_workers=4)
 
 
-def rpc(node, method):
+def rpc(data, node, method):
     try:
-        result = subprocess.run(
-            ["bitcoin-cli", f"-datadir={node}", method],
-            capture_output=True, text=True, timeout=4, check=True,
-        )
+        result = rpc_access.cli(data, node, method, timeout=4)
         data = json.loads(result.stdout)
         return data if isinstance(data, (dict, list)) else {}
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -30,7 +29,7 @@ def snapshot(data, node, mode, running):
     if not running or mode not in ("pruned", "full", "rolling"):
         return result
     methods = ("getblockchaininfo", "getnetworkinfo", "getmempoolinfo", "getnettotals", "getpeerinfo")
-    futures = [POOL.submit(rpc, node, method) for method in methods]
+    futures = [POOL.submit(rpc, data, node, method) for method in methods]
     chain, network, mempool, traffic, peers = [future.result() for future in futures]
     if isinstance(peers, list):
         result["peer_list"] = [{key: peer.get(key) for key in ("id", "addr", "subver", "network", "inbound", "conntime", "pingtime", "synced_blocks", "bytesrecv", "bytessent")} for peer in peers if isinstance(peer, dict)]
