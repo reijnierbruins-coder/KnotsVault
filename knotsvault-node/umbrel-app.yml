@@ -1,7 +1,7 @@
 manifestVersion: 1.1
 id: knotsvault-node
 name: KnotsVault
-version: "0.1.1"
+version: "0.1.2"
 category: bitcoin
 tagline: BLAKE2b Knots node with storage profiles
 description: >-
@@ -17,7 +17,7 @@ port: 7158
 gallery: []
 path: ""
 defaultPassword: ""
-releaseNotes: Responsive node dashboard with live statistics.
+releaseNotes: Compressed snapshots of pruned nodes with profile restoration.
 backupIgnore:
   - data/node
   - data/archives
