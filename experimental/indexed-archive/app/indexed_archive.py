@@ -4,7 +4,6 @@ import hashlib
 import os
 from pathlib import Path
 import struct
-import tempfile
 import threading
 import zlib
 
@@ -16,7 +15,7 @@ DEFAULT_CHUNK = 1024 * 1024
 MAX_CHUNK = 4 * 1024 * 1024
 
 
-def pack(source, destination, chunk_size=DEFAULT_CHUNK, level=3, progress=None):
+def pack(source, destination, chunk_size=DEFAULT_CHUNK, level=3):
     """Create a new file. The source is never modified."""
     source, destination = Path(source), Path(destination)
     if not 4096 <= chunk_size <= MAX_CHUNK:
@@ -29,15 +28,12 @@ def pack(source, destination, chunk_size=DEFAULT_CHUNK, level=3, progress=None):
             with destination.open("xb") as out:
                 created = True
                 out.write(HEADER.pack(MAGIC, chunk_size, 0, 0))
-                total_size = os.fstat(src.fileno()).st_size
                 while data := src.read(chunk_size):
                     offsets.append(out.tell())
                     compressed = zlib.compress(data, level)
                     out.write(RECORD.pack(len(data), len(compressed), hashlib.sha256(data).digest()))
                     out.write(compressed)
                     total += len(data)
-                    if progress:
-                        progress('Compressing', total, total_size)
                 index = out.tell()
                 for offset in offsets:
                     out.write(OFFSET.pack(offset))
@@ -137,7 +133,7 @@ class Reader:
         return b"".join(parts)
 
 
-def compare(source, packed, progress=None):
+def compare(source, packed):
     with Path(source).open("rb") as src, Reader(packed) as reader:
         if os.fstat(src.fileno()).st_size != reader.size:
             raise ValueError("size mismatch")
@@ -146,61 +142,13 @@ def compare(source, packed, progress=None):
             if data != reader.read_at(offset, len(data)):
                 raise ValueError("content mismatch")
             offset += len(data)
-            if progress:
-                progress('Verifying', offset, reader.size)
-
-
-def prepare(source, destination, progress=None):
-    """Publish a verified archive beside a sealed file. Never remove the source."""
-    source, destination = Path(source), Path(destination)
-    before = source.stat()
-    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
-        candidate = Path(tmp) / 'candidate'
-        pack(source, candidate, progress=progress)
-        compare(source, candidate, progress=progress)
-        after = source.stat()
-        if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
-                after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns):
-            raise ValueError('source changed during preparation')
-        os.link(candidate, destination)
-        if os.name == 'posix':
-            directory = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
-
-
-def restore(packed, destination):
-    """Restore to a new file without changing the archive or overwriting a file."""
-    destination = Path(destination)
-    temporary = None
-    try:
-        with Reader(packed) as reader:
-            with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as out:
-                temporary = Path(out.name)
-                for offset in range(0, reader.size, reader.chunk_size):
-                    out.write(reader.read_at(offset, min(reader.chunk_size, reader.size - offset)))
-                out.flush()
-                os.fsync(out.fileno())
-        # A hard link publishes the complete file without replacing an existing path.
-        os.link(temporary, destination)
-        if os.name == 'posix':
-            directory = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("pack", "compare", "restore"))
+    parser.add_argument("operation", choices=("pack", "compare"))
     parser.add_argument("source")
     parser.add_argument("packed")
     args = parser.parse_args()
-    {"pack": pack, "compare": compare, "restore": restore}[args.operation](args.source, args.packed)
+    {"pack": pack, "compare": compare}[args.operation](args.source, args.packed)
     print("Completed")
