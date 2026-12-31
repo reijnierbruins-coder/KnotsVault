@@ -1,0 +1,65 @@
+from pathlib import Path
+import tempfile
+import unittest
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import node_settings
+
+
+class NodeSettingsTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.old_path = node_settings.PATH
+        self.old_backup = node_settings.BACKUP
+        node_settings.PATH = Path(self.temp.name) / "node-settings.json"
+        node_settings.BACKUP = Path(self.temp.name) / "node-settings.json.bak"
+
+    def tearDown(self):
+        node_settings.PATH = self.old_path
+        node_settings.BACKUP = self.old_backup
+        self.temp.cleanup()
+
+    def test_defaults_cover_all_categories(self):
+        catalog = node_settings.catalog("full")
+        self.assertEqual(
+            {category["id"] for category in catalog["categories"]},
+            {"peers", "policy", "optimization", "rpc", "network", "version", "advanced"},
+        )
+        self.assertTrue(catalog["restartRequired"])
+
+    def test_save_persists_and_creates_backup(self):
+        first = node_settings.save({"dbcache": 1024, "rejecttokens": False}, "full")
+        self.assertEqual(first["dbcache"], 1024)
+        self.assertFalse(first["rejecttokens"])
+        second = node_settings.save({"dbcache": 2048}, "full")
+        self.assertEqual(second["dbcache"], 2048)
+        self.assertEqual(second["rejecttokens"], False)
+        self.assertTrue(node_settings.BACKUP.exists())
+
+    def test_rejects_invalid_values_and_unknown_keys(self):
+        with self.assertRaises(ValueError):
+            node_settings.save({"dbcache": 2}, "full")
+        with self.assertRaises(ValueError):
+            node_settings.save({"not_a_knots_option": True}, "full")
+        with self.assertRaises(ValueError):
+            node_settings.save({"listen": 1}, "full")
+
+    def test_filter_dependencies_and_storage_constraints(self):
+        with self.assertRaises(ValueError):
+            node_settings.save({"peerblockfilters": True}, "full")
+        with self.assertRaises(ValueError):
+            node_settings.save({"blockfilterindex": True}, "pruned")
+
+    def test_daemon_arguments_are_generated_from_saved_settings(self):
+        values = node_settings.defaults()
+        values["dbcache"] = 900
+        values["rejecttokens"] = False
+        args = node_settings.arguments(values)
+        self.assertIn("-dbcache=900", args)
+        self.assertIn("-rejecttokens=0", args)
+        self.assertIn("-listen=1", args)
+
+
+if __name__ == "__main__":
+    unittest.main()
