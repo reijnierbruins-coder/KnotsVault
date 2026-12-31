@@ -118,7 +118,7 @@ function showPage(name){
 }
 document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.page;}));
 window.addEventListener('hashchange',()=>{showPage(location.hash.slice(1));
-if(location.hash==='#settings')loadSettingsEditor();if(location.hash==='#settings')loadSettingsEditor();});
+if(location.hash==='#settings')loadSettingsEditor();});
 showPage(location.hash.slice(1));
 document.getElementById('connectOpen').addEventListener('click',()=>{document.getElementById('connectDialog').showModal();loadRpcDetails();});
 document.getElementById('rpcCopy').addEventListener('click',async()=>{
@@ -173,7 +173,6 @@ async function renderHistory(){
     }
   } catch(e) {}
 }
-let settingsLoaded=false;
 async function loadSettingsEditor(){
   const root=el('settingsEditor');
   try{
@@ -223,11 +222,11 @@ async function loadSettingsEditor(){
       try{
         const result=await fetch('/api/settings/defaults',{method:'POST'});
         if(!result.ok)throw new Error('Could not restore defaults');
-        settingsLoaded=false;await loadSettingsEditor();status.textContent='Default settings restored; the node is restarting.';
+        status.textContent='Default settings accepted; the node is restarting. Reopen Settings to refresh the values.';
       }catch(error){status.textContent=error.message;}
       finally{defaultsButton.disabled=false;}
     });
-    actions.append(saveButton,defaultsButton);root.append(actions,status);settingsLoaded=true;
+    actions.append(saveButton,defaultsButton);root.append(actions,status);
   }catch(error){root.textContent=error.message;}
 }
 async function refresh(){
