@@ -93,9 +93,8 @@ def validate(candidate, mode, apply_defaults=False):
         else:
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError(f"{key} must be a number.")
-            if meta.get("step", 1).is_integer() if isinstance(meta.get("step", 1), float) else not float(meta.get("step", 1)).is_integer():
-                if not float(value).is_integer():
-                    raise ValueError(f"{key} must be a whole number.")
+            if float(meta.get("step", 1)).is_integer() and not float(value).is_integer():
+                raise ValueError(f"{key} must be a whole number.")
             if value < meta["min"] or value > meta["max"]:
                 raise ValueError(f"{key} must be between {meta['min']} and {meta['max']}.")
         values[key] = value
