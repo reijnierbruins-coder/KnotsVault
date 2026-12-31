@@ -50,8 +50,8 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <form method="post" action="/storage" onsubmit="return confirm('Changing storage can stop the node for a long time. Continue?')">
 <div class="row"><label for="mode" class="muted">Storage profile</label><select id="mode" name="mode">$options</select><button $disabled>Apply profile</button></div>
 </form>
-<p class="note">Pruned storage removes old blocks. Full storage retains history. Compressed storage creates an offline archive from a full node. Restoring it requires space for both copies.</p>
-<p class="note">The uncompressed copy is retained until you explicitly remove it. Keep independent wallet backups.</p>
+<p class="note">Pruned storage removes old blocks. Full storage retains history. Compressed storage creates an offline archive of the current profile. A compressed pruned node remains pruned when restored. Select its original profile to restore it. Conversion and restoration require space for both copies.</p>
+<p class="note">The node stops while compressed. The uncompressed copy is retained until you explicitly remove it. Keep independent wallet backups.</p>
 <p class="notice">$notice</p>
 $removal
 </section>
