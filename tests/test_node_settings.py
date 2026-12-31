@@ -50,6 +50,8 @@ class NodeSettingsTests(unittest.TestCase):
             node_settings.save({"peerblockfilters": True}, "full")
         with self.assertRaises(ValueError):
             node_settings.save({"blockfilterindex": True}, "pruned")
+        with self.assertRaises(ValueError):
+            node_settings.save({"coinstatsindex": True}, "rolling")
 
     def test_daemon_arguments_are_generated_from_saved_settings(self):
         values = node_settings.defaults()
@@ -59,6 +61,8 @@ class NodeSettingsTests(unittest.TestCase):
         self.assertIn("-dbcache=900", args)
         self.assertIn("-rejecttokens=0", args)
         self.assertIn("-listen=1", args)
+        self.assertIn("-blockmaxsize=3985000", args)
+        self.assertIn("-maxsendbuffer=5000", args)
 
 
 if __name__ == "__main__":
