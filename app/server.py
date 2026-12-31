@@ -97,6 +97,8 @@ def change_mode(mode):
         raise ValueError("Existing unconfigured node data must be moved aside first.")
     if mode == "compressed" and old not in ("pruned", "full"):
         raise ValueError("Start a pruned or full node before creating a compressed archive.")
+    if mode in ("pruned", "rolling") and node_config.load()["blockfilterindex"]:
+        raise ValueError("Disable the block filter index before switching to a pruned or online-compressed profile.")
     if old == "compressed" and mode != config.get("restore_mode", "full"):
         raise ValueError("Restore the archive to its original storage profile first.")
     if mode == "rolling" and old not in ("pruned", "full"):
@@ -266,9 +268,18 @@ I understand the uncompressed copy will be removed after comparison with the arc
         if not schedule(action):
             self.send_error(409)
             return
-        self.send_response(303)
-        self.send_header("Location", "/")
-        self.end_headers()
+        if self.path.startswith("/api/settings"):
+            body = json.dumps({"accepted": True, "message": "Settings operation scheduled."}).encode()
+            self.send_response(202)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.send_response(303)
+            self.send_header("Location", "/")
+            self.end_headers()
 
 
 def shutdown(*_):
