@@ -2,6 +2,7 @@ import html
 from string import Template
 import json
 import os
+import rpc_access
 from pathlib import Path
 import shutil
 import signal
@@ -18,6 +19,7 @@ import rolling
 
 DATA = Path("/data")
 SETTINGS = DATA / "storage.json"
+NODE_SETTINGS = DATA / "node-settings.json"
 NODE = DATA / "node"
 ARCHIVES = DATA / "archives"
 LOCK = threading.Lock()
@@ -41,6 +43,24 @@ def save(config):
     os.replace(tmp, SETTINGS)
 
 
+def node_settings():
+    defaults = {"blockfilterindex": False, "peerblockfilters": False, "rejecttokens": True}
+    try:
+        stored = json.loads(NODE_SETTINGS.read_text())
+        if isinstance(stored, dict):
+            defaults.update({k: stored[k] for k in defaults if isinstance(stored.get(k), bool)})
+    except (OSError, ValueError):
+        pass
+    return defaults
+
+
+def save_node_settings(config):
+    DATA.mkdir(parents=True, exist_ok=True)
+    tmp = NODE_SETTINGS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(config, indent=2) + "\n")
+    os.replace(tmp, NODE_SETTINGS)
+
+
 def start_node():
     global child, rolling_worker
     config = settings()
@@ -53,9 +73,18 @@ def start_node():
     if mode == "rolling":
         env["KNOTSVAULT_ROLLING"] = "1"
     prune = mode == "pruned" or (mode == "rolling" and config.get("ever_pruned"))
+    rpc = rpc_access.ensure(DATA)
+    node_opts = node_settings()
     child = subprocess.Popen([
         "bitcoind", f"-datadir={NODE}",
         "-prune=5500" if prune else "-prune=0",
+        "-server=1", "-rpcport=18443", "-rpcbind=0.0.0.0:18443",
+        "-rpcallowip=10.0.0.0/8", "-rpcallowip=172.16.0.0/12",
+        "-rpcallowip=192.168.0.0/16", "-rpcallowip=127.0.0.1",
+        f"-rpcauth={rpc['rpcauth']}",
+        f"-blockfilterindex={int(node_opts['blockfilterindex'])}",
+        f"-peerblockfilters={int(node_opts['peerblockfilters'])}",
+        f"-rejecttokens={int(node_opts['rejecttokens'])}",
     ], env=env)
     if mode == "rolling":
         def tip():
@@ -152,6 +181,9 @@ def schedule(action):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/api/connect":
+            self.respond(json.dumps(rpc_access.public_details(DATA)).encode(), "application/json")
+            return
         if self.path == "/api/history":
             self.respond(json.dumps(history.read()).encode(), "application/json")
             return
@@ -217,6 +249,17 @@ I understand the uncompressed copy will be removed after comparison with the arc
             action = lambda: change_mode(mode)
         elif self.path == "/remove" and form.get("confirm") == ["yes"]:
             action = remove_uncompressed
+        elif self.path == "/node-settings":
+            config = {
+                "blockfilterindex": form.get("blockfilterindex") == ["on"],
+                "peerblockfilters": form.get("peerblockfilters") == ["on"],
+                "rejecttokens": form.get("rejecttokens") == ["on"],
+            }
+            if config["blockfilterindex"] and settings()["mode"] in ("pruned", "rolling"):
+                self.send_error(400, "Block filter indexing requires full archival mode")
+                return
+            save_node_settings(config)
+            action = lambda: (stop_node(), start_node())
         else:
             self.send_error(400)
             return
