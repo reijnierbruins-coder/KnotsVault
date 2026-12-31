@@ -41,6 +41,10 @@ OPTIONS = {
     "acceptnonstddatacarrier": {"category":"policy","label":"Accept non-standard data carriers","type":"boolean","default":False,"description":"Allow non-standard data-carrier transactions into the mempool."},
     "permitbaredatacarrier": {"category":"policy","label":"Permit bare data-carrier transactions","type":"boolean","default":False,"description":"Relay transactions that only contain data-carrier outputs."},
     "maxscriptsize": {"category":"policy","label":"Maximum script size","type":"number","default":1650,"min":1,"max":1000000,"unit":"bytes","description":"Maximum size of scripts, including witness data, relayed and mined by the node."},
+    "datacarriercost": {"category":"policy","label":"Data-carrier cost","type":"number","default":1,"min":0,"max":1000000,"unit":"vbytes per byte","description":"Minimum virtual-byte cost assigned to each byte of arbitrary data."},
+    "blockmintxfee": {"category":"policy","label":"Minimum block-template transaction fee","type":"number","default":1.0,"min":0,"max":2100000000000,"step":0.001,"unit":"sat/vB","description":"Minimum fee rate considered when constructing block templates."},
+    "minrelaytxfee": {"category":"policy","label":"Minimum transaction relay fee","type":"number","default":1.0,"min":0,"max":2100000000000,"step":0.001,"unit":"sat/vB","description":"Minimum fee rate for transaction relay and mempool admission."},
+    "incrementalrelayfee": {"category":"policy","label":"Replacement fee increment","type":"number","default":1.0,"min":0,"max":2100000000000,"step":0.001,"unit":"sat/vB","description":"Minimum fee-rate increase required to replace a transaction."},
     "blockmaxsize": {"category":"policy","label":"Maximum block size","type":"number","default":3985000,"min":1000,"max":4000000,"unit":"bytes","description":"Maximum block size used when constructing block templates."},
     "blockmaxweight": {"category":"policy","label":"Maximum block weight","type":"number","default":3985000,"min":4000,"max":4000000,"unit":"weight units","description":"Maximum BIP141 block weight used when constructing block templates."},
     "dbcache": {"category":"optimization","label":"Database cache","type":"number","default":450,"min":4,"max":16384,"unit":"MiB","description":"Memory allocated to the chain database cache. Higher values can speed initial synchronization but use more RAM."},
@@ -87,8 +91,11 @@ def validate(candidate, mode, apply_defaults=False):
             if not isinstance(value, bool):
                 raise ValueError(f"{key} must be true or false.")
         else:
-            if isinstance(value, bool) or not isinstance(value, int):
-                raise ValueError(f"{key} must be a whole number.")
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"{key} must be a number.")
+            if meta.get("step", 1).is_integer() if isinstance(meta.get("step", 1), float) else not float(meta.get("step", 1)).is_integer():
+                if not float(value).is_integer():
+                    raise ValueError(f"{key} must be a whole number.")
             if value < meta["min"] or value > meta["max"]:
                 raise ValueError(f"{key} must be between {meta['min']} and {meta['max']}.")
         values[key] = value
@@ -122,6 +129,8 @@ def arguments(values):
         value = values[key]
         if meta["type"] == "boolean":
             args.append(f"-{key}={1 if value else 0}")
+        elif key in ("blockmintxfee", "minrelaytxfee", "incrementalrelayfee"):
+            args.append(f"-{key}={float(value) / 100000:.8f}")
         else:
             args.append(f"-{key}={value}")
     return args
