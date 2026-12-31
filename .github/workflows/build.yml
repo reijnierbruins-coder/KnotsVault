@@ -1,0 +1,105 @@
+name: Build KnotsVault
+on:
+  push:
+    branches: [main, build/standalone-umbrel]
+    tags: ["v*"]
+  workflow_dispatch:
+env:
+  RELEASE_VERSION: "0.1.0"
+permissions:
+  contents: read
+  packages: write
+jobs:
+  toolchain:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Fetch this repository
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" | tar -xz --strip-components=1
+      - name: Log in to GHCR
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publish toolchain architecture if absent
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/knotsvault-toolchain:noble-v1-$ARCH"
+          if ! docker manifest inspect "$image" >/dev/null 2>&1; then
+            docker build -t "$image" toolchain
+            docker push "$image"
+          fi
+  toolchain-manifest:
+    needs: toolchain
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish toolchain manifest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/knotsvault-toolchain:noble-v1"
+          docker buildx imagetools create -t "$image" "$image-amd64" "$image-arm64"
+  app:
+    needs: toolchain-manifest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Fetch this repository
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" | tar -xz --strip-components=1
+      - name: Run storage tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Build and publish architecture
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:sha-$GITHUB_SHA-$ARCH"
+          docker build --network=none -t "$image" .
+          docker run --rm --entrypoint sh "$image" -c '
+            set -eu
+            bitcoind -version
+            mkdir -p /tmp/kv-test/input
+            printf "KnotsVault archive test\n" > /tmp/kv-test/input/example
+            python3 /opt/knotsvault/archive.py pack /tmp/kv-test/input /tmp/kv-test/example.tar.zst
+            python3 /opt/knotsvault/archive.py compare /tmp/kv-test/input /tmp/kv-test/example.tar.zst
+            python3 /opt/knotsvault/archive.py restore /tmp/kv-test/example.tar.zst /tmp/kv-test/restored
+            diff -r /tmp/kv-test/input /tmp/kv-test/restored
+          '
+          docker push "$image"
+  manifest:
+    needs: app
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish multi-architecture manifest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx imagetools create -t "$image:sha-$GITHUB_SHA" "$image:sha-$GITHUB_SHA-amd64" "$image:sha-$GITHUB_SHA-arm64"
+          docker buildx imagetools create -t "$image:$RELEASE_VERSION-dev.$GITHUB_SHA" "$image:sha-$GITHUB_SHA"
+          if [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/tags/v* ]]; then
+            if ! docker manifest inspect "$image:$RELEASE_VERSION" >/dev/null 2>&1; then
+              docker buildx imagetools create -t "$image:$RELEASE_VERSION" "$image:sha-$GITHUB_SHA"
+            fi
+          fi

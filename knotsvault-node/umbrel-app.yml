@@ -1,0 +1,23 @@
+manifestVersion: 1.1
+id: knotsvault-node
+name: KnotsVault
+version: "0.1.0"
+category: bitcoin
+tagline: BLAKE2b Knots node with storage profiles
+description: >-
+  Standalone Knots BLAKE2b node. Choose pruned or full storage, or create
+  and restore a compressed cold archive. Cold archives require an offline
+  restore before the node can run.
+developer: KnotsVault contributors
+website: https://github.com/reijnierbruins-coder/KnotsVault
+repo: https://github.com/reijnierbruins-coder/KnotsVault
+support: https://github.com/reijnierbruins-coder/KnotsVault/issues
+dependencies: []
+port: 7158
+gallery: []
+path: ""
+defaultPassword: ""
+releaseNotes: Initial development version.
+backupIgnore:
+  - data/node
+  - data/archives

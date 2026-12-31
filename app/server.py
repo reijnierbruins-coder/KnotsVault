@@ -1,0 +1,211 @@
+import html
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
+
+import archive
+
+DATA = Path("/data")
+SETTINGS = DATA / "storage.json"
+NODE = DATA / "node"
+ARCHIVES = DATA / "archives"
+LOCK = threading.Lock()
+child = None
+worker = None
+busy = False
+message = ""
+
+
+def settings():
+    if not SETTINGS.exists():
+        return {"mode": "unconfigured", "ever_pruned": False}
+    return json.loads(SETTINGS.read_text())
+
+
+def save(config):
+    DATA.mkdir(parents=True, exist_ok=True)
+    tmp = SETTINGS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(config) + "\n")
+    os.replace(tmp, SETTINGS)
+
+
+def start_node():
+    global child
+    mode = settings()["mode"]
+    if mode not in ("pruned", "full"):
+        return
+    NODE.mkdir(parents=True, exist_ok=True)
+    child = subprocess.Popen([
+        "bitcoind", f"-datadir={NODE}",
+        "-prune=5500" if mode == "pruned" else "-prune=0",
+    ])
+
+
+def stop_node():
+    global child
+    if child is not None and child.poll() is None:
+        child.terminate()
+        child.wait()
+    child = None
+
+
+def change_mode(mode):
+    config = settings()
+    old = config["mode"]
+    if mode == old:
+        return
+    if mode == "full" and config.get("ever_pruned"):
+        raise ValueError("A previously pruned node needs a fresh data directory for full archival.")
+    if mode == "full" and old == "unconfigured" and NODE.exists() and any(NODE.iterdir()):
+        raise ValueError("Existing unconfigured node data must be moved aside first.")
+    if mode == "compressed" and old != "full":
+        raise ValueError("Start with a full archival node before creating a compressed archive.")
+    if old == "compressed" and mode != "full":
+        raise ValueError("Restore the compressed archive to full mode first.")
+    stop_node()
+    try:
+        if mode == "compressed":
+            ARCHIVES.mkdir(parents=True, exist_ok=True)
+            dest = ARCHIVES / f"full-{time.time_ns()}.tar.zst"
+            archive.pack(NODE, dest)
+            archive.compare(NODE, dest)
+            save({**config, "mode": "compressed", "archive": dest.name})
+        elif old == "compressed":
+            if not NODE.exists():
+                archive.restore(ARCHIVES / config["archive"], NODE)
+            save({**config, "mode": "full"})
+            start_node()
+        else:
+            save({**config, "mode": mode, "ever_pruned": config.get("ever_pruned", False) or mode == "pruned"})
+            start_node()
+    except Exception:
+        if settings()["mode"] in ("pruned", "full"):
+            start_node()
+        raise
+
+
+def remove_uncompressed():
+    config = settings()
+    if config["mode"] != "compressed" or not NODE.exists():
+        raise ValueError("No uncompressed copy is available.")
+    stop_node()
+    archive.compare(NODE, ARCHIVES / config["archive"])
+    shutil.rmtree(NODE)
+
+
+def run_task(action):
+    global busy, message
+    try:
+        action()
+        result = "Operation completed."
+    except Exception as exc:
+        result = f"Operation failed: {exc}"
+    with LOCK:
+        message = result
+        busy = False
+
+
+def schedule(action):
+    global busy, worker, message
+    with LOCK:
+        if busy:
+            return False
+        busy = True
+        message = "Operation in progress. This may take a long time."
+        worker = threading.Thread(target=run_task, args=(action,))
+        worker.start()
+    return True
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/":
+            self.send_error(404)
+            return
+        with LOCK:
+            config = settings()
+            mode = config["mode"]
+            working = busy
+            notice = html.escape(message)
+            status = "Running" if child is not None and child.poll() is None else "Stopped"
+        options = "".join(
+            f'<option value="{v}"{" selected" if v == mode else ""}>{v}</option>'
+            for v in ("pruned", "full", "compressed")
+        )
+        refresh = '<meta http-equiv="refresh" content="5">' if working else ""
+        removal = ""
+        if mode == "compressed" and NODE.exists() and not working:
+            removal = """<form method="post" action="/remove">
+<label><input type="checkbox" name="confirm" value="yes" required>
+I understand the uncompressed copy will be removed after comparison with the archive.</label>
+<button>Remove uncompressed copy</button></form>"""
+        body = f"""<!doctype html><html><meta charset="utf-8">{refresh}
+<title>KnotsVault</title><body style="font:16px system-ui;max-width:44rem;margin:3rem auto">
+<h1>KnotsVault</h1><p>Node process: {status}</p><p>{notice}</p>
+<form method="post" action="/storage" onsubmit="return confirm('Changing storage can stop the node for a long time. Continue?')">
+<label>Storage profile <select name="mode">{options}</select></label>
+<button {"disabled" if working else ""}>Apply</button></form>
+<p>Choose full on a fresh install for archival storage. Pruned history cannot
+be recovered by changing a setting. Compressed mode stops the node and creates
+a cold archive from full storage. It can be restored by selecting full.</p>
+<p>The uncompressed copy is kept until you explicitly remove it. Keep independent
+wallet backups and allow space for both copies during conversion.</p>{removal}
+</body></html>""".encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 100:
+                raise ValueError()
+            form = parse_qs(self.rfile.read(size).decode())
+        except (ValueError, UnicodeError):
+            self.send_error(400)
+            return
+        if self.path == "/storage":
+            mode = form.get("mode", [""])[0]
+            if mode not in ("pruned", "full", "compressed"):
+                self.send_error(400)
+                return
+            action = lambda: change_mode(mode)
+        elif self.path == "/remove" and form.get("confirm") == ["yes"]:
+            action = remove_uncompressed
+        else:
+            self.send_error(400)
+            return
+        if not schedule(action):
+            self.send_error(409)
+            return
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.end_headers()
+
+
+def shutdown(*_):
+    threading.Thread(target=server.shutdown, daemon=True).start()
+
+
+if __name__ == "__main__":
+    DATA.mkdir(parents=True, exist_ok=True)
+    start_node()
+    server = ThreadingHTTPServer(("0.0.0.0", 3000), Handler)
+    signal.signal(signal.SIGTERM, shutdown)
+    signal.signal(signal.SIGINT, shutdown)
+    try:
+        server.serve_forever()
+    finally:
+        if worker is not None:
+            worker.join()
+        stop_node()
+        server.server_close()
