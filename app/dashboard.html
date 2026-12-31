@@ -81,12 +81,41 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <p class="notice">$notice</p>
 $removal
 </section>
+<section class="panel">
+<h2>Node settings</h2>
+<p class="note">These settings are stored by KnotsVault and applied when the node restarts. Basic block-filter indexing requires full archival mode and is disabled for pruned profiles.</p>
+<form method="post" action="/node-settings">
+<label><input type="checkbox" name="blockfilterindex" $blockfilterindex> Build basic block filter index</label>
+<label><input type="checkbox" name="peerblockfilters" $peerblockfilters> Serve compact block filters to peers</label>
+<label><input type="checkbox" name="rejecttokens" $rejecttokens> Reject token transactions</label>
+<button $disabled>Save and restart node</button>
+</form>
 </section>
-<dialog id="connectDialog"><h2>Connect to your node</h2><p class="note">RPC is currently available inside the app container using the node's local cookie. A LAN or Tailscale RPC endpoint is not configured by this version.</p><p class="note">Do not expose an unauthenticated RPC endpoint to the internet.</p><button id="connectClose">Close</button></dialog>
+</section>
+<dialog id="connectDialog"><h2>Connect to your node</h2>
+<p class="note">Authenticated local RPC over your Umbrel LAN. Use your Umbrel LAN IP with the port below. Do not forward this port from your router.</p>
+<div class="statline"><span>RPC endpoint</span><strong id="rpcEndpoint">Loading…</strong></div>
+<div class="statline"><span>Port</span><strong id="rpcPort">18443</strong></div>
+<div class="statline"><span>Username</span><strong id="rpcUser">—</strong></div>
+<div class="statline"><span>Password</span><strong id="rpcPass">—</strong></div>
+<button id="rpcCopy" type="button">Copy connection details</button>
+<button id="connectClose">Close</button></dialog>
 <footer>KnotsVault · Statistics refresh automatically. Verification progress is an estimate reported by the node.</footer>
 </main>
 <script>
 const pages=['home','insights','settings'];
+let rpcDetails=null;
+async function loadRpcDetails(){
+  try{
+    const response=await fetch('/api/connect',{cache:'no-store'});
+    if(!response.ok) throw new Error('RPC details unavailable');
+    rpcDetails=await response.json();
+    put('rpcEndpoint','<Umbrel LAN IP>:'+rpcDetails.port);
+    put('rpcPort',String(rpcDetails.port));
+    put('rpcUser',rpcDetails.username);
+    put('rpcPass',rpcDetails.password);
+  }catch(e){put('rpcEndpoint','Unavailable');}
+}
 function showPage(name){
   if(!pages.includes(name)) name='home';
   pages.forEach(p=>{document.getElementById(p).hidden=p!==name;});
@@ -95,7 +124,13 @@ function showPage(name){
 document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.page;}));
 window.addEventListener('hashchange',()=>showPage(location.hash.slice(1)));
 showPage(location.hash.slice(1));
-document.getElementById('connectOpen').addEventListener('click',()=>document.getElementById('connectDialog').showModal());
+document.getElementById('connectOpen').addEventListener('click',()=>{document.getElementById('connectDialog').showModal();loadRpcDetails();});
+document.getElementById('rpcCopy').addEventListener('click',async()=>{
+  if(!rpcDetails)return;
+  const details='RPC host: <Umbrel LAN IP>\nRPC port: '+rpcDetails.port+'\nRPC username: '+rpcDetails.username+'\nRPC password: '+rpcDetails.password;
+  try{await navigator.clipboard.writeText(details);el('rpcCopy').textContent='Copied';}
+  catch(e){el('rpcCopy').textContent='Clipboard unavailable';}
+});
 document.getElementById('connectClose').addEventListener('click',()=>document.getElementById('connectDialog').close());
 const el = id => document.getElementById(id);
 const put = (id, value) => { el(id).textContent = value; };
