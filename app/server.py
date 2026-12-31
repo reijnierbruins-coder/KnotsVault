@@ -259,8 +259,11 @@ I understand the uncompressed copy will be removed after comparison with the arc
                 "peerblockfilters": form.get("peerblockfilters") == ["on"],
                 "rejecttokens": form.get("rejecttokens") == ["on"],
             }
-            if config["blockfilterindex"] and settings()["mode"] in ("pruned", "rolling"):
+            if (config["blockfilterindex"] or config["peerblockfilters"]) and settings()["mode"] in ("pruned", "rolling"):
                 self.send_error(400, "Block filter indexing requires full archival mode")
+                return
+            if config["peerblockfilters"] and not config["blockfilterindex"]:
+                self.send_error(400, "Serving compact block filters requires the block filter index")
                 return
             save_node_settings(config)
             action = lambda: (stop_node(), start_node())
