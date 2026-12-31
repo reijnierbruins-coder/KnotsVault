@@ -96,7 +96,7 @@ def save(candidate, mode):
         tmp_backup.write_bytes(PATH.read_bytes())
         os.replace(tmp_backup, BACKUP)
     tmp = PATH.with_suffix(".tmp")
-    tmp.write_text(json.dumps(values, indent=2, sort_keys=True) + "\\n")
+    tmp.write_text(json.dumps(values, indent=2, sort_keys=True) + "\n")
     os.chmod(tmp, 0o600)
     os.replace(tmp, PATH)
     return values
