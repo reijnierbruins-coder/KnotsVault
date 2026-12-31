@@ -24,7 +24,7 @@ class MetricsTests(unittest.TestCase):
             "getpeerinfo": [],
             "getnettotals": {"totalbytesrecv": 100, "totalbytessent": 50},
         }
-        with patch.object(metrics, "rpc", side_effect=lambda node, method: replies[method]):
+        with patch.object(metrics, "rpc", side_effect=lambda data, node, method: replies[method]):
             result = metrics.snapshot(Path("."), Path("node"), "full", True)
         self.assertEqual(result["chain"]["blocks"], 42)
         self.assertNotIn("private", result["chain"])
@@ -41,7 +41,7 @@ class MetricsTests(unittest.TestCase):
             "getpeerinfo": [],
             "getnettotals": {"totalbytesrecv": 100},
         }
-        with patch.object(metrics, "rpc", side_effect=lambda node, method: replies[method]):
+        with patch.object(metrics, "rpc", side_effect=lambda data, node, method: replies[method]):
             result = metrics.snapshot(Path("."), Path("node"), "rolling", True)
         self.assertEqual(result["chain"]["blocks"], 42)
         self.assertEqual(result["chain"]["headers"], 43)
@@ -52,8 +52,8 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(result["traffic"]["totalbytesrecv"], 100)
 
     def test_unavailable_rpc(self):
-        with patch.object(metrics.subprocess, "run", side_effect=subprocess.TimeoutExpired("cli", 4)):
-            self.assertEqual(metrics.rpc(Path("node"), "getblockchaininfo"), {})
+        with patch.object(metrics.rpc_access, "cli", side_effect=subprocess.TimeoutExpired("cli", 4)):
+            self.assertEqual(metrics.rpc(Path("."), Path("node"), "getblockchaininfo"), {})
 
 
 if __name__ == "__main__":

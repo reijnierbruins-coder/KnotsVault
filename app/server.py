@@ -69,8 +69,8 @@ def start_node():
     ], env=env)
     if mode == "rolling":
         def tip():
-            return int(subprocess.check_output(["bitcoin-cli", f"-datadir={NODE}", "getblockcount"],
-                text=True, timeout=15, stderr=subprocess.DEVNULL).strip())
+            result = rpc_access.cli(DATA, NODE, "getblockcount", timeout=15)
+            return int(result.stdout.strip())
         rolling_worker = rolling.Worker(NODE / "blocks", tip)
         rolling_worker.start()
 
