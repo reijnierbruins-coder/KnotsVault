@@ -1,11 +1,11 @@
 manifestVersion: 1.1
 id: knotsvault-node
 name: KnotsVault
-version: "0.2.11"
+version: "0.2.12"
 category: bitcoin
 tagline: BLAKE2b Knots node with storage profiles
 description: >-
-  Standalone Knots BLAKE2b node with pruned, full and online compressed
+  Standalone Knots BLAKE2b node with full archival, full archival compressed, pruned and pruned compressed
   block storage profiles. Previously pruned history remains unavailable.
 developer: KnotsVault contributors
 website: https://github.com/reijnierbruins-coder/KnotsVault
@@ -16,7 +16,7 @@ port: 7158
 gallery: []
 path: ""
 defaultPassword: ""
-releaseNotes: Fix authenticated RPC metrics and online compression worker.
+releaseNotes: Four first-start storage profiles with online compression during sync.
 backupIgnore:
   - data/node
   - data/archives
