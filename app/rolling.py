@@ -1,5 +1,6 @@
 """Experimental rolling block-file conversion. The node must own the seal markers."""
 import os
+import fcntl
 from pathlib import Path
 import shutil
 import threading
@@ -18,6 +19,19 @@ def sync_directory(path):
 
 
 def convert(marker, tip, stop, progress):
+    # The native prune path takes the same directory lock before unlinking.
+    marker = Path(marker)
+    fd = os.open(marker.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        if not marker.exists():
+            return 'complete'
+        return _convert(marker, tip, stop, progress)
+    finally:
+        os.close(fd)
+
+
+def _convert(marker, tip, stop, progress):
     marker = Path(marker)
     height = int(marker.read_text().strip())
     if height < 0 or height > tip - KEEP_BLOCKS:
