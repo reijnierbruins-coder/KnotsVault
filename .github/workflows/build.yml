@@ -1,7 +1,7 @@
 name: Build KnotsVault
 on:
   push:
-    branches: [main, feature/four-storage-profiles-0212, feature/compressed-pruned, experiment/native-read-adapter, fix/indexed-archive-api-020, fix/release-image-alignment-022, fix/rolling-node-statistics-023, feature/node-navigation-024, feature/complete-settings-and-storage-profile-ui, fix/authenticated-rpc-metrics-rolling]
+    branches: [main, fix/umbrel-icon-profile-0213, feature/four-storage-profiles-0212, feature/compressed-pruned, experiment/native-read-adapter, fix/indexed-archive-api-020, fix/release-image-alignment-022, fix/rolling-node-statistics-023, feature/node-navigation-024, feature/complete-settings-and-storage-profile-ui, fix/authenticated-rpc-metrics-rolling]
     tags: ["v*"]
   workflow_dispatch:
 concurrency:
