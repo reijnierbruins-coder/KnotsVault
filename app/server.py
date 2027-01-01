@@ -48,14 +48,17 @@ def start_node():
     global child, rolling_worker
     config = settings()
     mode = config["mode"]
-    if mode not in ("pruned", "full", "rolling"):
+    if mode not in ("pruned", "full", "rolling", "rolling-pruned"):
         return
     NODE.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env.pop("KNOTSVAULT_ROLLING", None)
-    if mode == "rolling":
+    env.pop("KNOTSVAULT_ROLLING_PRUNED", None)
+    if mode in ("rolling", "rolling-pruned"):
         env["KNOTSVAULT_ROLLING"] = "1"
-    prune = mode == "pruned" or (mode == "rolling" and config.get("ever_pruned"))
+    if mode == "rolling-pruned":
+        env["KNOTSVAULT_ROLLING_PRUNED"] = "1"
+    prune = mode in ("pruned", "rolling-pruned") or (mode == "rolling" and config.get("ever_pruned"))
     rpc = rpc_access.ensure(DATA)
     node_opts = node_config.for_mode(mode)
     child = subprocess.Popen([
@@ -67,7 +70,7 @@ def start_node():
         f"-rpcauth={rpc['rpcauth']}",
         *node_config.arguments(node_opts),
     ], env=env)
-    if mode == "rolling":
+    if mode in ("rolling", "rolling-pruned"):
         def tip():
             result = rpc_access.cli(DATA, NODE, "getblockcount", timeout=15)
             return int(result.stdout.strip())
@@ -91,23 +94,22 @@ def change_mode(mode):
     old = config["mode"]
     if mode == old:
         return
-    if mode == "full" and config.get("ever_pruned"):
+    if mode in ("full", "rolling") and config.get("ever_pruned"):
         raise ValueError("A previously pruned node needs a fresh data directory for full archival.")
     if mode == "full" and old == "unconfigured" and NODE.exists() and any(NODE.iterdir()):
         raise ValueError("Existing unconfigured node data must be moved aside first.")
     if mode == "compressed" and old not in ("pruned", "full"):
         raise ValueError("Start a pruned or full node before creating a compressed archive.")
-    if mode in ("pruned", "rolling") and node_config.load()["blockfilterindex"]:
+    if mode in ("pruned", "rolling", "rolling-pruned") and node_config.load()["blockfilterindex"]:
         raise ValueError("Disable the block filter index before switching to a pruned or online-compressed profile.")
     if old == "compressed" and mode != config.get("restore_mode", "full"):
         raise ValueError("Restore the archive to its original storage profile first.")
-    if mode == "rolling" and old not in ("pruned", "full"):
-        raise ValueError("Start a pruned or full node before enabling online compression.")
+    
     stop_node()
     try:
-        if old == "rolling":
+        if old in ("rolling", "rolling-pruned"):
             rolling.restore_all(NODE / "blocks")
-            save({**config, "mode": mode, "ever_pruned": config.get("ever_pruned", False) or mode == "pruned"})
+            save({**config, "mode": mode, "ever_pruned": config.get("ever_pruned", False) or mode in ("pruned", "rolling-pruned")})
             start_node()
         elif mode == "compressed":
             ARCHIVES.mkdir(parents=True, exist_ok=True)
@@ -121,10 +123,10 @@ def change_mode(mode):
             save({**config, "mode": mode})
             start_node()
         else:
-            save({**config, "mode": mode, "ever_pruned": config.get("ever_pruned", False) or mode == "pruned"})
+            save({**config, "mode": mode, "ever_pruned": config.get("ever_pruned", False) or mode in ("pruned", "rolling-pruned")})
             start_node()
     except Exception:
-        if settings()["mode"] in ("pruned", "full", "rolling"):
+        if settings()["mode"] in ("pruned", "full", "rolling", "rolling-pruned"):
             start_node()
         raise
 
@@ -194,11 +196,18 @@ class Handler(BaseHTTPRequestHandler):
             working = busy
             notice = html.escape(message)
             status = "Running" if child is not None and child.poll() is None else "Stopped"
-        profile_labels = {"pruned": "Pruned", "full": "Full archival", "compressed": "Compressed archive", "rolling": "Compressed (online)"}
+        profile_labels = {"pruned": "Pruned", "full": "Full archival", "compressed": "Legacy cold archive", "rolling": "Full archival compressed", "rolling-pruned": "Pruned compressed"}
         storage_profile = profile_labels.get(mode, "Not configured")
-        options = "".join(
-            f'<option value="{v}"{" selected" if v == mode else ""}>{"Compressed (online)" if v == "rolling" else v.title()}</option>'
-            for v in (("pruned", "full", "compressed") if mode == "compressed" else ("pruned", "full", "rolling"))
+        choices = ["full", "rolling", "pruned", "rolling-pruned"]
+        if mode == "compressed":
+            choices = [settings().get("restore_mode", "full")]
+        elif settings().get("ever_pruned"):
+            choices = ["pruned", "rolling-pruned"]
+            if mode == "rolling":
+                choices.append("rolling")
+        options = ('<option value="" disabled selected>Select a profile</option>' if mode == "unconfigured" else '') + "".join(
+            f'<option value="{v}"{" selected" if v == mode else ""}>{profile_labels[v]}</option>'
+            for v in choices
         )
         removal = ""
         if mode == "compressed" and NODE.exists() and not working:
@@ -251,7 +260,7 @@ I understand the uncompressed copy will be removed after comparison with the arc
             action = lambda: (stop_node(), node_config.restore_defaults(settings()["mode"]), start_node())
         elif self.path == "/storage":
             mode = form.get("mode", [""])[0]
-            if mode not in ("pruned", "full", "compressed", "rolling"):
+            if mode not in ("pruned", "full", "compressed", "rolling", "rolling-pruned"):
                 self.send_error(400)
                 return
             action = lambda: change_mode(mode)
