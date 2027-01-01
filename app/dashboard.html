@@ -74,9 +74,9 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <p class="note" id="rollingDetail">Waiting for sealed block files.</p>
 </div>
 <form method="post" action="/storage" onsubmit="return confirm('Changing storage can stop the node for a long time. Continue?')">
-<div class="row"><label for="mode" class="muted">Storage profile</label><select id="mode" name="mode">$options</select><button $disabled>Apply profile</button></div>
+<div class="row"><label for="mode" class="muted">Storage profile</label><select id="mode" name="mode">$options</select><button $disabled>Start / apply profile</button></div>
 </form>
-<p class="note">Pruned storage removes old blocks. Full storage retains history. Online compression keeps sealed block files in indexed compressed form while the node runs. Recent blocks and undo files remain uncompressed.</p>
+<p class="note">Choose a profile to start syncing. Full archival retains all history; pruned profiles discard old blocks. Compressed profiles convert eligible sealed block files during sync and normal operation. Recent blocks and undo files remain uncompressed. Pruned compressed uses the 5,500 MiB pruning target (not a total disk limit).</p>
 <p class="note">Changing profiles stops the node temporarily. Returning to an uncompressed profile requires enough free space to restore the files. Previously pruned history is still missing.</p>
 <p class="notice">$notice</p>
 $removal
@@ -252,7 +252,7 @@ async function refresh(){
     const response=await fetch('/api/status',{cache:'no-store'});
     if(!response.ok) throw new Error('Unavailable');
     const data=await response.json(), chain=data.chain;
-    const profileLabels={pruned:'Pruned',full:'Full archival',compressed:'Compressed archive',rolling:'Compressed (online)'};
+    const profileLabels={pruned:'Pruned',full:'Full archival',compressed:'Legacy cold archive',rolling:'Full archival compressed','rolling-pruned':'Pruned compressed'};
     put('storageProfile',profileLabels[data.mode]||'Not configured');
     put('state',data.busy?'Working':!data.running?(data.mode==='compressed'?'Cold archive':'Stopped'):!chain?'Starting':chain.initialblockdownload?'Syncing':'Running');
     el('badge').classList.toggle('live',Boolean(data.running && chain));

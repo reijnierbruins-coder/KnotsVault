@@ -13,11 +13,15 @@ and add the GitHub URL for this repository. Open **KnotsVault** and install
 * **Pruned** uses the node's 5,500 MiB pruning target.
 * **Full** retains history. A previously pruned data directory cannot become a
   complete archive without a fresh synchronization.
-* **Compressed (online)** retains sealed block files in indexed compressed form.
+* **Full archival compressed** retains sealed block files in indexed compressed form.
   The node stays online during conversion. Recent blocks and undo files remain
   uncompressed. Conversion verifies the compressed copy before removing the
   original and requires temporary free space.
-* Returning to an uncompressed profile stops the node and restores the indexed
+* * **Pruned compressed** uses the 5,500 MiB pruning target and compresses eligible sealed block files while syncing and running. Pruned history cannot be recovered by changing profiles.
+
+On a fresh install, select one of the four profiles and press Start / apply profile. The node starts syncing immediately; online compression runs as files become eligible, including during initial sync. The pruning target is not a cap on total app storage. Existing installations retain their saved profile on upgrade.
+
+Returning to an uncompressed profile stops the node and restores the indexed
   files first. This requires sufficient free space. Existing cold archives from
   earlier releases remain supported.
 

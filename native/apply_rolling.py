@@ -27,9 +27,9 @@ edit('src/flatfile.cpp', [(
 edit('src/node/blockstorage.cpp', [(
     '#include <flatfile.h>', '#include <flatfile.h>\n#include <kv_seal.h>'), (
     '    assert(IsPruneMode() && nManualPruneHeight > 0);',
-    '    if (kv::RollingEnabled()) return;\n    assert(IsPruneMode() && nManualPruneHeight > 0);'), (
+    '    if (kv::RollingEnabled() && !kv::RollingPruned()) return;\n    assert(IsPruneMode() && nManualPruneHeight > 0);'), (
     '    LOCK2(cs_main, cs_LastBlockFile);\n    const auto target{GetPruneTargetForChainstate(chain, chainman)};',
-    '    if (kv::RollingEnabled()) return;\n    LOCK2(cs_main, cs_LastBlockFile);\n    const auto target{GetPruneTargetForChainstate(chain, chainman)};'), (
+    '    if (kv::RollingEnabled() && !kv::RollingPruned()) return;\n    LOCK2(cs_main, cs_LastBlockFile);\n    const auto target{GetPruneTargetForChainstate(chain, chainman)};'), (
     '            m_blockfile_cursors[BlockfileTypeForHeight(last_height_in_file)] = {static_cast<int>(i), 0};\n        }',
     '''            m_blockfile_cursors[BlockfileTypeForHeight(last_height_in_file)] = {static_cast<int>(i), 0};
         }

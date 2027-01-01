@@ -2,6 +2,12 @@
 #ifndef KNOTSVAULT_SEAL_H
 #define KNOTSVAULT_SEAL_H
 #include <cstdlib>
+#if defined(__linux__)
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
+#include <stdexcept>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -12,6 +18,33 @@ inline bool RollingEnabled() {
     const char* value = std::getenv("KNOTSVAULT_ROLLING");
     return value && std::string(value) == "1";
 }
+inline bool RollingPruned() {
+    const char* value = std::getenv("KNOTSVAULT_ROLLING_PRUNED");
+    return RollingEnabled() && value && std::string(value) == "1";
+}
+class PruneLock {
+#if defined(__linux__)
+    int fd{-1};
+#endif
+public:
+    explicit PruneLock(const std::filesystem::path& directory) {
+#if defined(__linux__)
+        if (!RollingEnabled()) return;
+        fd = ::open(directory.c_str(), O_RDONLY | O_DIRECTORY);
+        if (fd < 0 || ::flock(fd, LOCK_EX) != 0) {
+            if (fd >= 0) ::close(fd);
+            throw std::runtime_error("Cannot lock block directory for pruning");
+        }
+#endif
+    }
+    ~PruneLock() {
+#if defined(__linux__)
+        if (fd >= 0) { ::flock(fd, LOCK_UN); ::close(fd); }
+#endif
+    }
+    PruneLock(const PruneLock&) = delete;
+    PruneLock& operator=(const PruneLock&) = delete;
+};
 inline std::filesystem::path Suffix(std::filesystem::path path, const char* suffix) {
     path += suffix;
     return path;

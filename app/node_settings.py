@@ -105,9 +105,9 @@ def validate(candidate, mode, apply_defaults=False):
         values[key] = value
     if values["peerblockfilters"] and not values["blockfilterindex"]:
         raise ValueError("Serving compact block filters requires the block filter index.")
-    if mode in ("pruned", "rolling") and values["coinstatsindex"]:
+    if mode in ("pruned", "rolling", "rolling-pruned") and values["coinstatsindex"]:
         raise ValueError("The coin statistics index requires full archival mode in this KnotsVault release.")
-    if mode in ("pruned", "rolling") and values["blockfilterindex"]:
+    if mode in ("pruned", "rolling", "rolling-pruned") and values["blockfilterindex"]:
         raise ValueError("Block filter indexing is disabled for pruned and online-compressed profiles in this release.")
     return values
 
@@ -131,7 +131,7 @@ def for_mode(mode):
     """Disable indexes that cannot run with a pruned storage profile."""
     values = load()
     changed = False
-    if mode in ("pruned", "rolling"):
+    if mode in ("pruned", "rolling", "rolling-pruned"):
         for key in ("blockfilterindex", "peerblockfilters", "coinstatsindex"):
             if values[key]:
                 values[key] = False
