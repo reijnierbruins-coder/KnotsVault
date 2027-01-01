@@ -1,7 +1,8 @@
 manifestVersion: 1.1
 id: knotsvault-node
 name: KnotsVault
-version: "0.2.12"
+version: "0.2.13"
+icon: https://raw.githubusercontent.com/reijnierbruins-coder/KnotsVault/main/knotsvault-node/icon.png
 category: bitcoin
 tagline: BLAKE2b Knots node with storage profiles
 description: >-
@@ -16,7 +17,7 @@ port: 7158
 gallery: []
 path: ""
 defaultPassword: ""
-releaseNotes: Four first-start storage profiles with online compression during sync.
+releaseNotes: Fix Umbrel app icon and preserve existing storage profiles on upgrade.
 backupIgnore:
   - data/node
   - data/archives
